@@ -1,0 +1,17 @@
+{
+  "name": "Caja Angie's Secret",
+  "short_name": "Caja",
+  "description": "Caja interna de Angie's Secret: anotar ventas, contadores del día y precios.",
+  "lang": "es-CL",
+  "start_url": "/caja/",
+  "scope": "/caja/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFFCFD",
+  "theme_color": "#1C2754",
+  "icons": [
+    { "src": "/caja/icono-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/caja/icono-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/caja/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

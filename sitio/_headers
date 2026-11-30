@@ -18,3 +18,7 @@
   X-Robots-Tag: noindex, nofollow
 /formularios.html
   X-Robots-Tag: noindex, nofollow
+/caja/*
+  X-Robots-Tag: noindex, nofollow
+/caja/sw.js
+  Cache-Control: no-cache

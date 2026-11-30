@@ -5,7 +5,7 @@
 import { getStore } from "@netlify/blobs";
 import { ambiente, ahoraChile, json, contar, periodoCobro } from "../lib/comun.mjs";
 
-const ARCHIVOS = ["index.html", "js/app.js", "js/datos.js", "js/efectos.js", "js/ayudante.js", "js/medicion.js", "js/panel.js", "css/estilos.css", "privacidad.html", "terminos.html", "panel.html"];
+const ARCHIVOS = ["index.html", "js/app.js", "js/datos.js", "js/efectos.js", "js/ayudante.js", "js/medicion.js", "js/panel.js", "css/estilos.css", "privacidad.html", "terminos.html", "panel.html", "caja/index.html", "caja/caja.js"];
 
 // Netlify reescribe al publicar las etiquetas <form> (formularios) y los enlaces que terminan en .html. Por eso las
 // páginas enlazan sin ".html" (/privacidad, /terminos) y la huella de los .html se calcula sin el contenido de <form ...>.

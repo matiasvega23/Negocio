@@ -113,6 +113,15 @@ Lo que se ajustó en el sitio:
 - Buscador: "bermuda" y palabras como "fresco", "liviano" o "calor" encuentran la ropa de verano.
 - En celulares de 360 px o menos, la cabecera y los botones largos ya no hacen mover la página hacia el lado.
 
+## Caja de la tienda (aplicación interna)
+- Dirección: `/caja/` (en prueba: https://prueba--angiessecret.netlify.app/caja/). No aparece en buscadores ni en el menú del sitio.
+- Se instala en el celular desde el navegador ("Agregar a la pantalla de inicio" o "Instalar aplicación"); no necesita Play Store ni App Store.
+- Sirve para anotar cada venta (prendas, cantidad, talla, precio con IVA, canal, medio de pago, descuento, envío, envoltorio y boleta), contar al cierre las personas que se fueron sin ser atendidas y los WhatsApp sin responder, ver el resumen del período (ventas distintas, total, boleta promedio, días con ventas anotadas) y cargar los precios de lista del catálogo.
+- Si no hay internet, la venta queda guardada en el celular y se envía sola al volver la conexión.
+- Descarga dos planillas para la base de datos de la tienda: ventas (una fila por venta) y detalle (una fila por prenda, con precio_unitario sin descuento; el descuento va una sola vez en la venta).
+- Los datos se guardan en Netlify Blobs (función `netlify/functions/caja.mjs`), separados entre el sitio real y la dirección de prueba. No guarda nombres, teléfonos ni datos de clientas.
+- Pide la clave `CLAVE_CAJA` (o, si no existe, `CLAVE_PANEL`), que la familia crea en Netlify > Project configuration > Environment variables. La clave no está en el código.
+
 ## Reglas de la marca
 
 - Nunca juntar lencería o ropa interior con niños en un mismo texto o imagen. Excepción decidida el 30 de octubre de 2026: la búsqueda y las secciones de ropa interior de hombre y de camisetas muestran también las prendas de niños, siempre en su propio bloque y nunca con lencería.
