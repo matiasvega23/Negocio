@@ -314,6 +314,18 @@ export default async (req, context) => {
   try { datos = await leerJson(req, 40000); } catch (e) { return json({ error: "Datos inválidos." }, 400); }
   const marcarCambio = () => store.setJSON(`cambios/${amb}`, { t: Date.now() });
 
+  if (datos.accion === "diagnostico") {
+    // Registro técnico de fallas del celular (sin datos de clientas), máximo 100 por día.
+    const TIPOS_DIAG = ["error", "salida_con_formulario"];
+    if (!TIPOS_DIAG.includes(datos.tipo)) return json({ error: "Tipo inválido." }, 400);
+    const kn = `diagnostico-n/${amb}/${hoy}`;
+    const n = ((await store.get(kn, { type: "json" })) || { n: 0 }).n;
+    if (n >= 100) return json({ ok: true, omitido: true });
+    await store.setJSON(kn, { n: n + 1 });
+    await store.setJSON(`diagnostico/${amb}/${hoy}/${Date.now()}-${azar(3)}`, { tipo: datos.tipo, vista: texto(datos.vista, 20), hoja: texto(datos.hoja, 40), detalle: texto(datos.detalle, 200), version: texto(datos.version, 40), equipo: equipo(req), dispositivo: disp, hora: ahoraChile().hora });
+    return json({ ok: true });
+  }
+
   if (datos.accion === "ajustes") {
     // Nombre para el saludo de la app (queda en el servidor, no en el código público).
     const nombre = texto(datos.nombre, 30);

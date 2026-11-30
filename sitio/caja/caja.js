@@ -4,7 +4,7 @@
    No pide ni guarda nombres, teléfonos ni datos de clientas. */
 (() => {
   "use strict";
-  const VERSION = "Versión 3.2 · noviembre 2026";
+  const VERSION = "Versión 3.3 · noviembre 2026";
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -139,9 +139,17 @@
 
   // ---------- Navegación ----------
   let vistaActual = "inicio";
+  // Historial del navegador: el botón "atrás" del celular cierra la hoja o vuelve a Inicio, en vez de salir de la app.
+  let vistaEnHistoria = false, hojaEnHistoria = false, ignorarPop = 0;
+  const historia = estado => { try { history.pushState(estado, ""); return true; } catch (e) { return false; } };
+  const volverHistoria = () => { try { ignorarPop++; history.back(); } catch (e) { ignorarPop = Math.max(0, ignorarPop - 1); } };
   function ir(vista, opciones = {}) {
     const repetida = vista === vistaActual;
     vistaActual = vista;
+    if (!opciones.desdeAtras) {
+      if (vista !== "inicio" && !vistaEnHistoria) vistaEnHistoria = historia({ vista });
+      else if (vista === "inicio" && vistaEnHistoria && !hojaEnHistoria) { vistaEnHistoria = false; volverHistoria(); }
+    }
     const tab = vista === "precios" || vista === "notas" ? "mas" : vista;
     $$(".tabbar button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false"));
     $$("[data-vista]").forEach(s => { s.hidden = s.dataset.vista !== vista; });
@@ -180,8 +188,10 @@
   const elegirChip = (sel, valor) => $(sel).querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x.dataset.valor === valor ? "true" : "false"));
 
   // ---------- Hoja que sube desde abajo ----------
-  let alCerrarHoja = null;
+  let alCerrarHoja = null, hojaSucia = false;
   function abrirHoja(titulo, html, preparar) {
+    hojaSucia = false;
+    if (!hojaEnHistoria) hojaEnHistoria = historia({ hoja: true });
     $("#hoja-titulo").textContent = titulo;
     const c = $("#hoja-cuerpo");
     c.innerHTML = html; c.onclick = null; c.oninput = null; c.onchange = null; c.scrollTop = 0;
@@ -190,33 +200,53 @@
     document.body.style.overflow = "hidden";
     preparar && preparar(c);
   }
-  function cerrarHoja() {
-    if ($("#hoja").hidden) return;
+  function cerrarHoja(desdeAtras) {
+    if ($("#hoja").hidden || $("#hoja").classList.contains("cierra")) return;
+    if (hojaEnHistoria) { hojaEnHistoria = false; if (desdeAtras !== true) volverHistoria(); }
     $("#hoja").classList.add("cierra"); $("#velo").classList.add("cierra");
     setTimeout(() => { $("#hoja").hidden = true; $("#velo").hidden = true; document.body.style.overflow = ""; }, 200);
     if (alCerrarHoja) { const f = alCerrarHoja; alCerrarHoja = null; f(); }
   }
-  $("#hoja-cerrar").addEventListener("click", cerrarHoja);
-  $("#velo").addEventListener("click", cerrarHoja);
-  document.addEventListener("keydown", e => { if (e.key === "Escape") cerrarHoja(); });
+  // Si ya se escribió algo, un toque fuera de la hoja, deslizarla o el botón "atrás" no la cierran (no se pierde lo escrito).
+  // Para salir sin guardar se toca la X.
+  function intentarCerrar() {
+    if (!hojaSucia) { cerrarHoja(); return; }
+    aviso("Tienes datos sin guardar. Toca el botón para guardar, o la X para salir sin guardar.", 4000);
+    vibrar([20, 40, 20]);
+    const h = $("#hoja"); h.animate && h.animate([{ transform: "translateX(0)" }, { transform: "translateX(-8px)" }, { transform: "translateX(8px)" }, { transform: "translateX(0)" }], { duration: 260 });
+  }
+  $("#hoja-cerrar").addEventListener("click", () => cerrarHoja());
+  $("#velo").addEventListener("click", intentarCerrar);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") intentarCerrar(); });
+  window.addEventListener("popstate", () => {
+    if (ignorarPop > 0) { ignorarPop--; return; }
+    if (!$("#hoja").hidden && hojaEnHistoria) {
+      if (hojaSucia) { hojaEnHistoria = historia({ hoja: true }); intentarCerrar(); }
+      else cerrarHoja(true);
+      return;
+    }
+    if (vistaEnHistoria) { vistaEnHistoria = false; ir("inicio", { desdeAtras: true }); }
+  });
+  $("#hoja-cuerpo").addEventListener("input", e => { if (!e.target.matches('#ent-buscar, #nota-buscar')) hojaSucia = true; }, true);
   // Deslizar la hoja hacia abajo la cierra.
   (() => {
     let y0 = null;
     const asa = $("#hoja");
     asa.addEventListener("touchstart", e => { if ($("#hoja-cuerpo").scrollTop <= 0 && e.target.closest(".hoja-asa, .hoja-cabeza")) y0 = e.touches[0].clientY; }, { passive: true });
     asa.addEventListener("touchmove", e => { if (y0 === null) return; const d = Math.max(0, e.touches[0].clientY - y0); asa.style.transform = `translateY(${d}px)`; }, { passive: true });
-    asa.addEventListener("touchend", e => { if (y0 === null) return; const d = e.changedTouches[0].clientY - y0; y0 = null; asa.style.transform = ""; if (d > 90) cerrarHoja(); });
+    asa.addEventListener("touchend", e => { if (y0 === null) return; const d = e.changedTouches[0].clientY - y0; y0 = null; asa.style.transform = ""; if (d > 90) intentarCerrar(); });
   })();
   // Contador con botones y número editable.
   const paso = (campo, valor, min = 0) => `<div class="paso" data-campo="${campo}" data-min="${min}"><button type="button" data-d="-1" aria-label="Menos">−</button><input type="number" inputmode="numeric" min="${min}" step="1" value="${valor}" aria-label="${campo}"><button type="button" data-d="1" aria-label="Más">+</button></div>`;
-  function manejarPasos(c) {
-    c.addEventListener("click", e => {
-      const b = e.target.closest(".paso [data-d]"); if (!b) return;
-      const p = b.closest(".paso"), inp = p.querySelector("input");
-      inp.value = Math.max(+p.dataset.min || 0, Math.round(+inp.value || 0) + +b.dataset.d);
-      vibrar(5); inp.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-  }
+  // Un solo manejador para los botones − y + de todas las hojas (antes se sumaba uno cada vez que se abría una hoja
+  // y un toque contaba varias veces).
+  $("#hoja-cuerpo").addEventListener("click", e => {
+    const b = e.target.closest(".paso [data-d]"); if (!b) return;
+    const p = b.closest(".paso"), inp = p.querySelector("input");
+    inp.value = Math.max(+p.dataset.min || 0, Math.round(+inp.value || 0) + +b.dataset.d);
+    hojaSucia = true;
+    vibrar(5); inp.dispatchEvent(new Event("input", { bubbles: true }));
+  });
   const valorPaso = (c, campo) => Math.max(0, Math.round(+c.querySelector(`.paso[data-campo="${campo}"] input`).value || 0));
 
   // ================= INICIO =================
@@ -545,7 +575,6 @@
         <p class="ayuda">El costo se promedia con lo que ya había. Sirve para calcular margen e inversión.</p>`;
     };
     const preparar = c => {
-      manejarPasos(c);
       c.onclick = async e => {
         if (e.target.closest("#ent-cambiar")) { est.p = null; c.innerHTML = cuerpo(); c.querySelector("#ent-buscar").focus(); return; }
         const r = e.target.closest("#ent-res button");
@@ -602,7 +631,6 @@
       <div class="fila-botones"><button type="button" class="boton boton-suave" id="aj-mas">Llegó más</button><button type="button" class="boton boton-suave" id="aj-falta">Anotar que falta</button></div>
       <button type="button" class="boton boton-peligro ancho" id="aj-quitar">Quitar del inventario</button>`;
     abrirHoja("Contar y corregir", html, c => {
-      manejarPasos(c);
       c.onclick = async e => {
         if (e.target.closest("#aj-mas")) {
           const cat = x.producto && porId[x.producto];
@@ -897,7 +925,6 @@
     };
     const redibujar = c => { leer(c); c.innerHTML = html(); };
     abrirHoja(nueva ? "Nueva nota" : "Nota", html(), c => {
-      manejarPasos(c);
       let res = [];
       c.onclick = async e => {
         const t = e.target.closest("[data-tipo]");
@@ -1036,6 +1063,21 @@
     sesion = ""; nombre = ""; notas = []; inv = { filas: [], resumen: null }; indexarInv(); pedirClave("Sesión cerrada en este celular.");
   });
   $("#version").textContent = VERSION;
+
+  // ================= DIAGNÓSTICO =================
+  // Si la app falla o se cierra con un formulario a medio llenar, queda un registro (sin datos de clientas) para encontrar la causa.
+  let diagnosticos = 0;
+  function diagnostico(tipo, detalle) {
+    if (!sesion || diagnosticos >= 5) return;
+    diagnosticos++;
+    try {
+      fetch("/api/caja", { method: "POST", keepalive: true, credentials: "omit", referrerPolicy: "no-referrer", headers: { "x-sesion": sesion, "Content-Type": "application/json" },
+        body: JSON.stringify({ accion: "diagnostico", tipo, vista: vistaActual, hoja: $("#hoja").hidden ? "" : $("#hoja-titulo").textContent, detalle: String(detalle || "").slice(0, 200), version: VERSION, equipo: navigator.userAgent.slice(0, 120) }) }).catch(() => {});
+    } catch (e) {}
+  }
+  window.addEventListener("error", e => diagnostico("error", `${e.message || ""} @${(e.filename || "").split("/").pop()}:${e.lineno || ""}`));
+  window.addEventListener("unhandledrejection", e => diagnostico("error", "promesa: " + ((e.reason && e.reason.message) || e.reason || "")));
+  window.addEventListener("pagehide", () => { if (!$("#hoja").hidden && hojaSucia) diagnostico("salida_con_formulario", "la app se cerró o se recargó con datos sin guardar"); });
 
   // ================= ENTRADA =================
   function arrancar() {
