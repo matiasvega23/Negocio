@@ -20,5 +20,8 @@
   X-Robots-Tag: noindex, nofollow
 /caja/*
   X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Resource-Policy: same-origin
 /caja/sw.js
   Cache-Control: no-cache

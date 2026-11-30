@@ -50,14 +50,18 @@
   }
 
   // ---------- Servidor ----------
-  let clave = leerLocal("angie-caja-clave", "");
+  // Seguridad: la clave se escribe una vez y se cambia por una sesión firmada de 30 días. El celular guarda solo la sesión.
+  try { localStorage.removeItem("angie-caja-clave"); } catch (e) {}
+  let sesion = leerLocal("angie-caja-sesion", "");
+  let dispositivo = leerLocal("angie-caja-equipo", "");
+  if (!/^[a-z0-9]{16,32}$/.test(dispositivo)) { dispositivo = [...crypto.getRandomValues(new Uint8Array(12))].map(x => x.toString(16).padStart(2, "0")).join(""); guardarLocal("angie-caja-equipo", dispositivo); }
   let precios = leerLocal("angie-caja-precios", {});
   class ErrorClave extends Error {}
   async function api(metodo, params, cuerpo) {
     const url = "/api/caja" + (params ? "?" + new URLSearchParams(params) : "");
-    const r = await fetch(url, { method: metodo, headers: { "x-clave": clave, ...(cuerpo ? { "Content-Type": "application/json" } : {}) }, body: cuerpo ? JSON.stringify(cuerpo) : undefined, cache: "no-store" });
+    const r = await fetch(url, { method: metodo, headers: { "x-sesion": sesion, ...(cuerpo ? { "Content-Type": "application/json" } : {}) }, body: cuerpo ? JSON.stringify(cuerpo) : undefined, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
     const d = await r.json().catch(() => ({ error: "Respuesta inválida del servidor." }));
-    if (r.status === 401 || r.status === 503) throw new ErrorClave(d.error || "Clave incorrecta.");
+    if (r.status === 401 || r.status === 503 || r.status === 429) { if (r.status !== 503) { sesion = ""; try { localStorage.removeItem("angie-caja-sesion"); } catch (e) {} } throw new ErrorClave(d.error || "Vuelve a escribir la clave."); }
     if (!r.ok) { const e = new Error(d.error || "Error del servidor."); e.servidor = true; throw e; }
     return d;
   }
@@ -392,10 +396,13 @@
   // ---------- Entrada ----------
   $("#form-clave").addEventListener("submit", async e => {
     e.preventDefault();
-    clave = $("#clave").value.trim();
+    const clave = $("#clave").value.trim();
     try {
-      await api("GET", { accion: "precios" });
-      guardarLocal("angie-caja-clave", clave); $("#clave").value = "";
+      const r = await fetch("/api/caja?accion=entrar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clave, dispositivo }), cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
+      const d = await r.json().catch(() => ({}));
+      $("#clave").value = "";
+      if (!r.ok || !d.sesion) throw new ErrorClave(d.error || "No se pudo entrar.");
+      sesion = d.sesion; guardarLocal("angie-caja-sesion", sesion);
       $("#pantalla-clave").hidden = true; $("#app").hidden = false;
       mostrar("vender"); enviarCola(); cargarPrecios();
     } catch (err) {
@@ -403,8 +410,8 @@
     }
   });
   $("#salir").addEventListener("click", () => {
-    try { localStorage.removeItem("angie-caja-clave"); } catch (e) {}
-    clave = ""; pedirClave("Sesión cerrada en este celular.");
+    try { localStorage.removeItem("angie-caja-sesion"); localStorage.removeItem("angie-caja-precios"); } catch (e) {}
+    sesion = ""; pedirClave("Sesión cerrada en este celular.");
   });
 
   window.addEventListener("online", enviarCola);
@@ -412,6 +419,6 @@
   estadoConexion();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/caja/sw.js", { scope: "/caja/" }).catch(() => {});
 
-  if (clave) { $("#app").hidden = false; mostrar("vender"); enviarCola(); if (navigator.onLine) cargarPrecios(); }
+  if (sesion) { $("#app").hidden = false; mostrar("vender"); enviarCola(); if (navigator.onLine) cargarPrecios(); }
   else pedirClave();
 })();

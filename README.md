@@ -121,6 +121,7 @@ Lo que se ajustó en el sitio:
 - Descarga dos planillas para la base de datos de la tienda: ventas (una fila por venta) y detalle (una fila por prenda, con precio_unitario sin descuento; el descuento va una sola vez en la venta).
 - Los datos se guardan en Netlify Blobs (función `netlify/functions/caja.mjs`), separados entre el sitio real y la dirección de prueba. No guarda nombres, teléfonos ni datos de clientas.
 - Pide la clave `CLAVE_CAJA` (o, si no existe, `CLAVE_PANEL`), que la familia crea en Netlify > Project configuration > Environment variables. La clave no está en el código.
+- Seguridad: la clave se escribe una vez por equipo y se cambia por una sesión firmada de 30 días (el celular no guarda la clave); bloqueo por intentos fallidos; aviso por correo cuando entra un equipo nuevo, cuando hay intentos fallidos, cuando se descargan las ventas o se borran muchas; las ventas borradas van a una papelera y cada cambio queda registrado. Para cerrar todas las sesiones, cambia CLAVE_CAJA en Netlify y vuelve a publicar.
 
 ## Reglas de la marca
 
