@@ -5,153 +5,247 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>Caja | Angie's Secret</title>
-<meta name="description" content="Caja interna de Angie's Secret: anotar ventas, contadores del día y precios.">
+<meta name="description" content="App interna de Angie's Secret: ventas, inventario, precios y resumen del negocio.">
 <meta name="theme-color" content="#1C2754">
 <link rel="manifest" href="/caja/manifest.webmanifest">
 <link rel="icon" href="/caja/icono-192.png">
-<link rel="apple-touch-icon" href="/caja/icono-192.png">
+<link rel="apple-touch-icon" href="/caja/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Caja">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Angie's">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/caja/caja.css">
 </head>
 <body>
-<header class="barra">
-  <div class="barra-titulo"><span class="marca">Angie's Secret</span><span class="sub">Caja de la tienda</span></div>
-  <div class="barra-estado" id="estado-conexion" aria-live="polite"></div>
-</header>
+<svg width="0" height="0" class="oculto" aria-hidden="true">
+  <symbol id="i-inicio" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-vender" viewBox="0 0 24 24"><path d="M6 7h12l-1 13H7zM9 7a3 3 0 0 1 6 0"/></symbol>
+  <symbol id="i-inventario" viewBox="0 0 24 24"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5zM3 7.5l9 4.5 9-4.5M12 12v9"/></symbol>
+  <symbol id="i-resumen" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+  <symbol id="i-mas" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-caja" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></symbol>
+  <symbol id="i-contar" viewBox="0 0 24 24"><path d="M9 4h6M9 20h6M5 9v6M19 9v6M8 12l3 3 5-6"/></symbol>
+  <symbol id="i-cierre" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9M12 7v5l3 2"/></symbol>
+  <symbol id="i-precio" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8zM7.5 7.5h.01"/></symbol>
+  <symbol id="i-descargar" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></symbol>
+  <symbol id="i-instalar" viewBox="0 0 24 24"><path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM12 7v7M9 11l3 3 3-3"/></symbol>
+  <symbol id="i-candado" viewBox="0 0 24 24"><path d="M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11"/></symbol>
+  <symbol id="i-salir" viewBox="0 0 24 24"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></symbol>
+  <symbol id="i-buscar" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8"/></symbol>
+  <symbol id="i-cerrar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-flecha" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+</svg>
 
-<section id="pantalla-clave" class="pantalla" hidden>
-  <h1>Entrar a la caja</h1>
-  <p>Escribe la clave de la caja. La clave no se guarda: este celular queda con una sesión segura por 30 días.</p>
-  <form id="form-clave" class="tarjeta">
-    <label for="clave">Clave</label>
-    <input id="clave" type="password" autocomplete="current-password" required minlength="10">
+<!-- ENTRADA -->
+<section id="pantalla-clave" class="entrada" hidden>
+  <img class="entrada-logo" src="/caja/monograma.svg" alt="" width="112" height="112">
+  <h1>Angie's Secret</h1>
+  <p class="entrada-sub">La caja de la tienda</p>
+  <form id="form-clave" class="entrada-form">
+    <label for="clave" class="sr">Clave de la caja</label>
+    <input id="clave" type="password" autocomplete="current-password" required minlength="10" placeholder="Clave de la caja">
     <button class="boton boton-principal" type="submit">Entrar</button>
     <p class="mensaje" id="mensaje-clave" role="alert"></p>
   </form>
+  <p class="entrada-nota"><svg class="ico"><use href="#i-candado"/></svg> La clave no se guarda: el celular queda con una sesión segura por 30 días.</p>
 </section>
 
-<main id="app" hidden>
-  <nav class="pestanas" aria-label="Secciones">
-    <button type="button" data-pestana="vender" aria-current="page">Vender</button>
-    <button type="button" data-pestana="hoy">Hoy</button>
-    <button type="button" data-pestana="resumen">Resumen</button>
-    <button type="button" data-pestana="precios">Precios</button>
-  </nav>
+<div id="app" hidden>
+  <header class="barra">
+    <img src="/caja/monograma.svg" alt="" width="34" height="34" class="barra-logo">
+    <div class="barra-titulo"><b id="titulo-seccion">Inicio</b><span id="sub-seccion">Angie's Secret</span></div>
+    <div class="barra-estado" id="estado-conexion" aria-live="polite"></div>
+  </header>
 
-  <!-- VENDER -->
-  <section class="pantalla" data-seccion="vender">
-    <h1>Nueva venta</h1>
-    <div class="tarjeta">
-      <label for="buscar">¿Qué se vendió?</label>
-      <input id="buscar" type="search" placeholder="Ej: sostén, calzas, bóxer, pijama" autocomplete="off">
-      <ul class="resultados" id="resultados" role="listbox" aria-label="Prendas encontradas"></ul>
-      <button type="button" class="boton boton-borde boton-chico" id="otra-prenda">+ Prenda que no está en la lista</button>
-    </div>
+  <main>
+    <!-- INICIO -->
+    <section class="vista" data-vista="inicio">
+      <p class="saludo" id="saludo"></p>
+      <div class="hero">
+        <div class="hero-fila">
+          <div><span class="hero-et">Vendido hoy</span><b class="hero-monto" id="hoy-monto">$0</b><small class="hero-comp" id="hoy-comparado"></small></div>
+          <div class="hero-anillo" id="hoy-anillo" aria-hidden="true"></div>
+        </div>
+        <div class="hero-mini">
+          <div><b id="hoy-ventas">0</b><span>ventas</span></div>
+          <div><b id="hoy-prendas">0</b><span>prendas</span></div>
+          <div><b id="hoy-promedio">—</b><span>boleta prom.</span></div>
+        </div>
+        <div class="hero-grafico" id="grafico-semana" aria-label="Ventas de los últimos 7 días"></div>
+      </div>
 
-    <div id="lineas" class="lineas" aria-live="polite"></div>
+      <div class="acciones">
+        <button type="button" class="accion" data-ir="vender"><span class="accion-ico a1"><svg class="ico"><use href="#i-caja"/></svg></span>Nueva venta</button>
+        <button type="button" class="accion" data-abrir="entrada"><span class="accion-ico a2"><svg class="ico"><use href="#i-inventario"/></svg></span>Llegó mercadería</button>
+        <button type="button" class="accion" data-ir="inventario" data-filtro="reponer"><span class="accion-ico a3"><svg class="ico"><use href="#i-contar"/></svg></span>Reponer</button>
+        <button type="button" class="accion" data-ir-cierre><span class="accion-ico a4"><svg class="ico"><use href="#i-cierre"/></svg></span>Cierre del día</button>
+      </div>
 
-    <div class="tarjeta">
-      <span class="etiqueta">¿Por dónde fue la venta?</span>
-      <div class="chips" id="canal" role="radiogroup" aria-label="Canal">
-        <button type="button" data-valor="tienda" aria-pressed="true">Tienda</button>
-        <button type="button" data-valor="whatsapp" aria-pressed="false">WhatsApp</button>
-        <button type="button" data-valor="pagina" aria-pressed="false">Página web</button>
-        <button type="button" data-valor="instagram" aria-pressed="false">Instagram</button>
-        <button type="button" data-valor="facebook" aria-pressed="false">Facebook</button>
-        <button type="button" data-valor="otro" aria-pressed="false">Otro</button>
+      <div id="alertas"></div>
+
+      <div class="bloque" id="bloque-cierre">
+        <h2>Al cerrar el día</h2>
+        <div class="contador"><span>Se fueron sin ser atendidas</span><div class="paso"><button type="button" data-contador="se_fueron" data-cambio="-1" aria-label="Restar una">−</button><b id="c-se_fueron">0</b><button type="button" data-contador="se_fueron" data-cambio="1" aria-label="Sumar una">+</button></div></div>
+        <div class="contador"><span>WhatsApp sin responder</span><div class="paso"><button type="button" data-contador="wsp_sin_responder" data-cambio="-1" aria-label="Restar uno">−</button><b id="c-wsp_sin_responder">0</b><button type="button" data-contador="wsp_sin_responder" data-cambio="1" aria-label="Sumar uno">+</button></div></div>
       </div>
-      <span class="etiqueta">¿Cómo pagó?</span>
-      <div class="chips" id="medio" role="radiogroup" aria-label="Medio de pago">
-        <button type="button" data-valor="efectivo" aria-pressed="true">Efectivo</button>
-        <button type="button" data-valor="debito" aria-pressed="false">Débito</button>
-        <button type="button" data-valor="credito" aria-pressed="false">Crédito</button>
-        <button type="button" data-valor="transferencia" aria-pressed="false">Transferencia</button>
-        <button type="button" data-valor="otro" aria-pressed="false">Otro</button>
+
+      <div class="titulo-lista"><h2>Ventas de hoy</h2><small id="fecha-hoy"></small></div>
+      <div id="pendientes"></div>
+      <div id="lista-hoy" class="lista-ventas"></div>
+    </section>
+
+    <!-- VENDER -->
+    <section class="vista" data-vista="vender" hidden>
+      <div class="buscador">
+        <svg class="ico"><use href="#i-buscar"/></svg>
+        <input id="buscar" type="search" placeholder="¿Qué se vendió? Ej: sostén, calzas, pijama" autocomplete="off" aria-label="Buscar prenda">
       </div>
-      <span class="etiqueta">Descuento</span>
-      <div class="chips" id="descuento" role="radiogroup" aria-label="Descuento">
-        <button type="button" data-valor="ninguno" aria-pressed="true">Sin descuento</button>
-        <button type="button" data-valor="bienvenida" aria-pressed="false">Bienvenida (página)</button>
-        <button type="button" data-valor="otro" aria-pressed="false">Otro monto</button>
+      <ul class="resultados" id="resultados" aria-label="Prendas encontradas"></ul>
+      <div id="lineas" class="lineas" aria-live="polite"></div>
+      <div class="vacio" id="vacio-venta">
+        <img src="/caja/monograma.svg" alt="" width="56" height="56">
+        <p>Busca la prenda arriba y tócala para agregarla.</p>
+        <button type="button" class="enlace" id="otra-prenda">o escribe una prenda que no está en la lista</button>
       </div>
-      <div id="descuento-otro" hidden><label for="monto-descuento">Monto del descuento ($)</label><input id="monto-descuento" type="number" inputmode="numeric" min="0" step="1"></div>
-      <p class="ayuda" id="ayuda-descuento" hidden></p>
-      <div id="bloque-envio" hidden><label for="envio">Costo del envío que pagó ($)</label><input id="envio" type="number" inputmode="numeric" min="0" step="1" value="0"></div>
-      <label class="casilla"><input type="checkbox" id="envoltorio"> Se envolvió para regalo</label>
-      <label class="casilla"><input type="checkbox" id="boleta" checked> Se emitió boleta</label>
-      <label for="nota">Nota (opcional, sin nombres ni teléfonos)</label>
-      <input id="nota" type="text" maxlength="140" placeholder="Ej: traer talla XL la próxima semana">
-      <details class="fecha-otra"><summary>¿Es una venta de otro día?</summary>
-        <label for="fecha-venta">Fecha de la venta</label><input id="fecha-venta" type="date">
+
+      <div class="bloque">
+        <span class="etiqueta">Canal</span>
+        <div class="chips desliza" id="canal" role="radiogroup" aria-label="Canal">
+          <button type="button" data-valor="tienda" aria-pressed="true">Tienda</button>
+          <button type="button" data-valor="whatsapp" aria-pressed="false">WhatsApp</button>
+          <button type="button" data-valor="pagina" aria-pressed="false">Página</button>
+          <button type="button" data-valor="instagram" aria-pressed="false">Instagram</button>
+          <button type="button" data-valor="facebook" aria-pressed="false">Facebook</button>
+          <button type="button" data-valor="otro" aria-pressed="false">Otro</button>
+        </div>
+        <span class="etiqueta">Pago</span>
+        <div class="chips desliza" id="medio" role="radiogroup" aria-label="Medio de pago">
+          <button type="button" data-valor="efectivo" aria-pressed="true">Efectivo</button>
+          <button type="button" data-valor="debito" aria-pressed="false">Débito</button>
+          <button type="button" data-valor="credito" aria-pressed="false">Crédito</button>
+          <button type="button" data-valor="transferencia" aria-pressed="false">Transferencia</button>
+          <button type="button" data-valor="otro" aria-pressed="false">Otro</button>
+        </div>
+        <span class="etiqueta">Descuento</span>
+        <div class="chips desliza" id="descuento" role="radiogroup" aria-label="Descuento">
+          <button type="button" data-valor="ninguno" aria-pressed="true">Sin descuento</button>
+          <button type="button" data-valor="bienvenida" aria-pressed="false">Bienvenida</button>
+          <button type="button" data-valor="otro" aria-pressed="false">Otro monto</button>
+        </div>
+        <div id="descuento-otro" class="campo" hidden><label for="monto-descuento">Monto del descuento</label><input id="monto-descuento" type="number" inputmode="numeric" min="0" step="1" placeholder="$"></div>
+        <p class="ayuda" id="ayuda-descuento" hidden></p>
+        <div id="bloque-envio" class="campo" hidden><label for="envio">Envío que pagó</label><input id="envio" type="number" inputmode="numeric" min="0" step="1" value="0"></div>
+        <div class="interruptores">
+          <label class="interruptor"><input type="checkbox" id="boleta" checked><span></span>Boleta</label>
+          <label class="interruptor"><input type="checkbox" id="envoltorio"><span></span>Para regalo</label>
+        </div>
+        <details class="mas-detalles"><summary>Nota u otra fecha</summary>
+          <div class="campo"><label for="nota">Nota (sin nombres ni teléfonos)</label><input id="nota" type="text" maxlength="140" placeholder="Ej: traer talla XL la próxima semana"></div>
+          <div class="campo"><label for="fecha-venta">Venta de otro día</label><input id="fecha-venta" type="date"></div>
+        </details>
+      </div>
+      <p class="mensaje" id="mensaje-venta" role="status"></p>
+    </section>
+
+    <!-- INVENTARIO -->
+    <section class="vista" data-vista="inventario" hidden>
+      <div class="cifras" id="cifras-inv"></div>
+      <div class="buscador">
+        <svg class="ico"><use href="#i-buscar"/></svg>
+        <input id="buscar-inv" type="search" placeholder="Buscar en el inventario" autocomplete="off" aria-label="Buscar en el inventario">
+      </div>
+      <div class="chips desliza" id="filtro-inv" role="radiogroup" aria-label="Filtrar">
+        <button type="button" data-valor="todo" aria-pressed="true">Todo</button>
+        <button type="button" data-valor="reponer" aria-pressed="false">Reponer</button>
+        <button type="button" data-valor="quieto" aria-pressed="false">Sin venta 30 días</button>
+        <button type="button" data-valor="a" aria-pressed="false">Clase A</button>
+        <button type="button" data-valor="sincosto" aria-pressed="false">Sin costo</button>
+      </div>
+      <div id="lista-inv" class="lista-inv"></div>
+      <div class="fila-botones">
+        <button type="button" class="boton boton-suave" id="ver-movimientos">Movimientos</button>
+        <button type="button" class="boton boton-suave" id="exportar-inv"><svg class="ico"><use href="#i-descargar"/></svg> Excel</button>
+      </div>
+      <details class="explica"><summary>¿Cómo leer el inventario?</summary>
+        <p><b>Stock</b>: lo que debería haber en la tienda. Se descuenta solo con cada venta de una prenda registrada, con su talla. Cuenta de vez en cuando y corrige: lo que no calza es merma o un error.</p>
+        <p><b>Mínimo</b>: cuando el stock llega ahí, la prenda aparece en "Reponer".</p>
+        <p><b>Clase A</b>: las prendas donde está el 80% de la plata invertida. Son las que más conviene cuidar y contar.</p>
+        <p><b>Margen</b>: cuánto del precio queda después del costo. Bajo 25%, el descuento de bienvenida (hasta 15%) casi se come la ganancia.</p>
+        <p><b>Días de stock</b>: para cuántos días alcanza al ritmo de venta de los últimos 30 días.</p>
       </details>
-    </div>
+      <button type="button" class="fab" data-abrir="entrada" aria-label="Llegó mercadería"><svg class="ico"><use href="#i-caja"/></svg></button>
+    </section>
 
-    <div class="total-fijo">
-      <div><span>Total a pagar</span><b id="total">$0</b><small id="detalle-total"></small></div>
-      <button type="button" class="boton boton-principal" id="guardar" disabled>Guardar venta</button>
-    </div>
-    <p class="mensaje" id="mensaje-venta" role="status"></p>
-  </section>
+    <!-- RESUMEN -->
+    <section class="vista" data-vista="resumen" hidden>
+      <div class="chips desliza" id="periodo" role="radiogroup" aria-label="Período">
+        <button type="button" data-valor="semana" aria-pressed="false">Esta semana</button>
+        <button type="button" data-valor="mes" aria-pressed="true">Este mes</button>
+        <button type="button" data-valor="mes-anterior" aria-pressed="false">Mes anterior</button>
+        <button type="button" data-valor="otro" aria-pressed="false">Elegir fechas</button>
+      </div>
+      <div id="fechas-otro" hidden class="dos bloque"><div class="campo"><label for="desde">Desde</label><input id="desde" type="date"></div><div class="campo"><label for="hasta">Hasta</label><input id="hasta" type="date"></div></div>
+      <div id="resultado-resumen"></div>
+      <button type="button" class="boton boton-suave ancho" id="exportar"><svg class="ico"><use href="#i-descargar"/></svg> Descargar ventas del período (Excel)</button>
+    </section>
 
-  <!-- HOY -->
-  <section class="pantalla" data-seccion="hoy" hidden>
-    <h1>Hoy <small id="fecha-hoy"></small></h1>
-    <div class="cifras" id="cifras-hoy"></div>
-    <div class="tarjeta">
-      <h2>Contar al cierre del día</h2>
-      <div class="contador"><span>Personas que se fueron sin ser atendidas</span><div><button type="button" data-contador="se_fueron" data-cambio="-1" aria-label="Restar una">−</button><b id="c-se_fueron">0</b><button type="button" data-contador="se_fueron" data-cambio="1" aria-label="Sumar una">+</button></div></div>
-      <div class="contador"><span>WhatsApp sin responder al cerrar</span><div><button type="button" data-contador="wsp_sin_responder" data-cambio="-1" aria-label="Restar uno">−</button><b id="c-wsp_sin_responder">0</b><button type="button" data-contador="wsp_sin_responder" data-cambio="1" aria-label="Sumar uno">+</button></div></div>
-    </div>
-    <h2>Ventas de hoy</h2>
-    <div id="lista-hoy"></div>
-    <div id="pendientes"></div>
-  </section>
+    <!-- MÁS -->
+    <section class="vista" data-vista="mas" hidden>
+      <div class="menu">
+        <button type="button" class="menu-fila" id="instalar" hidden><span class="accion-ico a1"><svg class="ico"><use href="#i-instalar"/></svg></span><span>Instalar la app en este celular<small>Queda con su ícono, como cualquier app</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <button type="button" class="menu-fila" data-ir="precios"><span class="accion-ico a2"><svg class="ico"><use href="#i-precio"/></svg></span><span>Precios<small id="menu-precios">Precio de venta de cada prenda</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <button type="button" class="menu-fila" id="ver-instalar"><span class="accion-ico a3"><svg class="ico"><use href="#i-instalar"/></svg></span><span>Cómo instalarla a mano<small>Android e iPhone</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <button type="button" class="menu-fila" id="ver-seguridad"><span class="accion-ico a4"><svg class="ico"><use href="#i-candado"/></svg></span><span>Seguridad y privacidad<small>Cómo se protegen los datos</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <button type="button" class="menu-fila" id="salir"><span class="accion-ico a5"><svg class="ico"><use href="#i-salir"/></svg></span><span>Cerrar sesión en este celular<small>Después pide la clave otra vez</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+      </div>
+      <p class="pie">Solo para la familia · No guarda nombres ni teléfonos de clientas · <span id="version"></span></p>
+    </section>
 
-  <!-- RESUMEN -->
-  <section class="pantalla" data-seccion="resumen" hidden>
-    <h1>Resumen</h1>
-    <div class="tarjeta filtros">
-      <label for="periodo">Período</label>
-      <select id="periodo">
-        <option value="semana">Esta semana</option>
-        <option value="mes" selected>Este mes</option>
-        <option value="mes-anterior">Mes anterior</option>
-        <option value="otro">Elegir fechas</option>
-      </select>
-      <div id="fechas-otro" hidden class="dos"><div><label for="desde">Desde</label><input id="desde" type="date"></div><div><label for="hasta">Hasta</label><input id="hasta" type="date"></div></div>
-      <button type="button" class="boton boton-borde boton-chico" id="ver-resumen">Ver</button>
-    </div>
-    <div id="resultado-resumen"></div>
-    <div class="tarjeta">
-      <h2>Descargar para la base de datos</h2>
-      <p class="ayuda">Dos planillas del período elegido: ventas (una fila por venta) y detalle (una fila por prenda). Se abren en Excel.</p>
-      <button type="button" class="boton boton-borde boton-chico" id="exportar">Descargar ventas</button>
-    </div>
-  </section>
+    <!-- PRECIOS (dentro de Más) -->
+    <section class="vista" data-vista="precios" hidden>
+      <p class="ayuda">Precio de venta con IVA, sin descuento. Sugiere el precio al vender y calcula el margen. No se publica en la página hasta que se decida.</p>
+      <div class="cifras" id="cifras-precios"></div>
+      <div class="buscador">
+        <svg class="ico"><use href="#i-buscar"/></svg>
+        <input id="buscar-precio" type="search" placeholder="Buscar prenda" autocomplete="off" aria-label="Buscar prenda">
+      </div>
+      <label class="interruptor"><input type="checkbox" id="solo-sin-precio"><span></span>Solo las que no tienen precio</label>
+      <div id="lista-precios" class="bloque"></div>
+      <button type="button" class="boton boton-suave ancho" id="exportar-precios"><svg class="ico"><use href="#i-descargar"/></svg> Descargar precios (Excel)</button>
+    </section>
+  </main>
 
-  <!-- PRECIOS -->
-  <section class="pantalla" data-seccion="precios" hidden>
-    <h1>Precios</h1>
-    <p class="ayuda">Precio de venta con IVA incluido, sin descuento. Se usan para sugerir el precio al vender y para publicarlos después en la página (la ley pide mostrarlos). Nada de esto se ve en la página hasta que se publique un lote.</p>
-    <div class="cifras" id="cifras-precios"></div>
-    <div class="tarjeta">
-      <label for="buscar-precio">Buscar prenda</label>
-      <input id="buscar-precio" type="search" placeholder="Ej: sostén maternal" autocomplete="off">
-      <label class="casilla"><input type="checkbox" id="solo-sin-precio"> Mostrar solo las que no tienen precio</label>
-    </div>
-    <div id="lista-precios"></div>
-    <button type="button" class="boton boton-borde boton-chico" id="exportar-precios">Descargar precios</button>
-  </section>
+  <!-- Total de la venta, sobre la barra de abajo -->
+  <div class="total-fijo" id="total-fijo" hidden>
+    <div><b id="total">$0</b><small id="detalle-total">Agrega al menos una prenda</small></div>
+    <button type="button" class="boton boton-principal" id="guardar" disabled>Cobrar</button>
+  </div>
 
-  <footer class="pie">
-    <button type="button" class="enlace" id="salir">Cerrar sesión en este celular</button>
-    <p class="ayuda">Solo para la familia. No guarda nombres ni teléfonos de clientas.</p>
-  </footer>
-</main>
+  <nav class="tabbar" aria-label="Secciones">
+    <button type="button" data-tab="inicio" aria-current="page"><svg class="ico"><use href="#i-inicio"/></svg><span>Inicio</span></button>
+    <button type="button" data-tab="vender"><svg class="ico"><use href="#i-vender"/></svg><span>Vender</span><i class="burbuja" id="burbuja-venta" hidden></i></button>
+    <button type="button" data-tab="inventario"><svg class="ico"><use href="#i-inventario"/></svg><span>Inventario</span><i class="burbuja" id="burbuja-inv" hidden></i></button>
+    <button type="button" data-tab="resumen"><svg class="ico"><use href="#i-resumen"/></svg><span>Resumen</span></button>
+    <button type="button" data-tab="mas"><svg class="ico"><use href="#i-mas"/></svg><span>Más</span></button>
+  </nav>
+</div>
+
+<!-- Hoja que sube desde abajo (mercadería, conteo, movimientos, ayuda) -->
+<div class="velo" id="velo" hidden></div>
+<div class="hoja" id="hoja" role="dialog" aria-modal="true" aria-labelledby="hoja-titulo" hidden>
+  <div class="hoja-asa" aria-hidden="true"></div>
+  <div class="hoja-cabeza"><h2 id="hoja-titulo"></h2><button type="button" class="icono-btn" id="hoja-cerrar" aria-label="Cerrar"><svg class="ico"><use href="#i-cerrar"/></svg></button></div>
+  <div class="hoja-cuerpo" id="hoja-cuerpo"></div>
+</div>
+
+<!-- Venta guardada -->
+<div class="exito" id="exito" hidden aria-live="assertive">
+  <svg viewBox="0 0 52 52" class="exito-check"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>
+  <b id="exito-monto"></b><span id="exito-texto">Venta guardada</span>
+</div>
 
 <div class="aviso-flotante" id="aviso" role="status" hidden></div>
 

@@ -28,7 +28,7 @@ const entero = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
 // Texto corto sin números largos, correos ni enlaces: así no se cuelan teléfonos, RUT ni datos de clientas.
 const texto = (s, max) => String(s || "").replace(/\S*[@\\/]\S*/g, "").replace(/\+?\d[\d .-]{6,}\d/g, "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
 
-const SESION_DIAS = 30, MAX_FALLIDOS_ORIGEN = 8, AVISO_FALLIDOS = 5, AVISO_BORRADOS = 5;
+const SESION_DIAS = 30, MAX_FALLIDOS_ORIGEN = 8, AVISO_FALLIDOS = 5, AVISO_BORRADOS = 5, AVISO_AJUSTE = 15;
 const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const deB64u = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)));
 async function hmac(clave, texto) {
@@ -100,6 +100,74 @@ function limpiarVenta(v) {
 }
 
 const totalVenta = v => v.items.reduce((s, it) => s + it.cantidad * it.precio, 0) - v.descuento;
+
+// ---------- Inventario ----------
+// Un solo documento por ambiente con el stock de cada prenda y talla; cada cambio queda como movimiento.
+// El stock es una foto: se ajusta con conteos reales, y las ventas lo descuentan solas si la prenda y talla están registradas.
+const slug = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+const claveInv = (producto, descripcion, talla) => `${producto || "x-" + slug(descripcion)}|${slug(talla) || "-"}`;
+const claveValida = s => typeof s === "string" && /^[a-z0-9-]{1,48}\|[a-z0-9-]{1,40}$/.test(s);
+async function leerInv(store, amb) { return (await store.get(`inventario/${amb}`, { type: "json", consistency: "strong" })) || {}; }
+async function registrarMov(store, amb, mov) {
+  const { fecha, hora } = ahoraChile();
+  await store.setJSON(`movimiento/${amb}/${fecha}/${Date.now()}-${azar(3)}`, { ...mov, fecha, hora });
+}
+async function movimientosEntre(store, amb, desde, hasta) {
+  const lista = [];
+  for (let f = desde; f <= hasta; f = sumarDias(f, 1)) {
+    for await (const pagina of store.list({ prefix: `movimiento/${amb}/${f}/`, paginate: true })) {
+      for (const b of pagina.blobs) { const m = await store.get(b.key, { type: "json" }); if (m) lista.push(m); }
+    }
+  }
+  return lista.sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
+}
+// Descuenta (signo -1) o devuelve (signo +1) el stock de las prendas registradas de una venta.
+async function stockPorVenta(store, amb, v, signo, disp) {
+  const inv = await leerInv(store, amb);
+  const avisos = [];
+  let cambio = false;
+  for (const it of v.items) {
+    const c = claveInv(it.producto, it.descripcion, it.talla);
+    if (!inv[c]) continue;
+    inv[c].stock += signo * it.cantidad;
+    inv[c].actualizado = new Date().toISOString();
+    cambio = true;
+    await registrarMov(store, amb, { tipo: signo < 0 ? "venta" : "devolucion", clave: c, cantidad: signo * it.cantidad, venta: v.id, dispositivo: disp });
+    if (signo < 0 && inv[c].stock < 0) avisos.push(`${inv[c].descripcion}${inv[c].talla ? " talla " + inv[c].talla : ""}: el stock quedó en ${inv[c].stock}. Revisa el conteo.`);
+    else if (signo < 0 && inv[c].minimo && inv[c].stock <= inv[c].minimo) avisos.push(`${inv[c].descripcion}${inv[c].talla ? " talla " + inv[c].talla : ""}: quedan ${inv[c].stock}. Conviene reponer.`);
+  }
+  if (cambio) await store.setJSON(`inventario/${amb}`, inv);
+  return avisos;
+}
+function analizarInventario(inv, ventas30, precios) {
+  const vendidas = {};
+  for (const v of ventas30) for (const it of v.items) { const c = claveInv(it.producto, it.descripcion, it.talla); vendidas[c] = (vendidas[c] || 0) + it.cantidad; }
+  const filas = Object.entries(inv).map(([clave, x]) => {
+    const precio = x.producto && precios[x.producto] ? precios[x.producto].precio : null;
+    const v30 = vendidas[clave] || 0;
+    return { clave, ...x, precio, vendidas_30: v30, cobertura_dias: v30 ? Math.round(Math.max(0, x.stock) / (v30 / 30)) : null, valor_costo: x.costo ? Math.max(0, x.stock) * x.costo : 0, margen_pct: precio && x.costo ? Math.round(100 * (precio - x.costo) / precio) : null };
+  });
+  // Clasificación ABC por la plata invertida (Gitman): A suma hasta el 80%, B hasta el 95%, C el resto.
+  const total = filas.reduce((s, f) => s + f.valor_costo, 0);
+  let acum = 0;
+  for (const f of filas.slice().sort((a, b) => b.valor_costo - a.valor_costo)) {
+    if (!f.valor_costo) { f.abc = null; continue; }
+    acum += f.valor_costo; const pct = acum / total;
+    f.abc = pct <= 0.8 || acum === f.valor_costo ? "A" : pct <= 0.95 ? "B" : "C";
+  }
+  const resumen = {
+    prendas: filas.length,
+    unidades: filas.reduce((s, f) => s + Math.max(0, f.stock), 0),
+    valor_costo: total,
+    valor_precio: filas.reduce((s, f) => s + (f.precio ? Math.max(0, f.stock) * f.precio : 0), 0),
+    bajo_minimo: filas.filter(f => f.minimo && f.stock <= f.minimo).length,
+    negativos: filas.filter(f => f.stock < 0).length,
+    sin_costo: filas.filter(f => !f.costo).length,
+    sin_movimiento_30: filas.filter(f => f.stock > 0 && !f.vendidas_30).length,
+    margen_bajo: filas.filter(f => f.margen_pct !== null && f.margen_pct < 25).length
+  };
+  return { filas: filas.sort((a, b) => a.descripcion.localeCompare(b.descripcion) || a.talla.localeCompare(b.talla)), resumen };
+}
 
 async function ventasEntre(store, amb, desde, hasta) {
   const lista = [];
@@ -201,6 +269,12 @@ export default async (req) => {
   if (req.method === "GET") {
     const accion = url.searchParams.get("accion") || "dia";
     if (accion === "precios") return json({ precios: (await store.get(`precios/${amb}`, { type: "json" })) || {} });
+    if (accion === "inventario") {
+      const inv = await leerInv(store, amb);
+      const ventas30 = await ventasEntre(store, amb, sumarDias(hoy, -29), hoy);
+      const precios = (await store.get(`precios/${amb}`, { type: "json" })) || {};
+      return json({ ambiente: amb, ...analizarInventario(inv, ventas30, precios) });
+    }
     let desde = url.searchParams.get("desde") || hoy, hasta = url.searchParams.get("hasta") || desde;
     if (!fechaValida(desde) || !fechaValida(hasta) || desde > hasta) return json({ error: "Fechas inválidas." }, 400);
     if ((Date.parse(hasta) - Date.parse(desde)) / 864e5 > 92) return json({ error: "El período máximo es de 3 meses." }, 400);
@@ -208,6 +282,7 @@ export default async (req) => {
     const contadores = await contadoresEntre(store, amb, desde, hasta);
     if (accion === "dia") return json({ ambiente: amb, fecha: desde, ventas, contador: contadores[desde] || { se_fueron: 0, wsp_sin_responder: 0 }, resumen: resumir(ventas, contadores, desde, hasta) });
     if (accion === "resumen") return json({ ambiente: amb, resumen: resumir(ventas, contadores, desde, hasta) });
+    if (accion === "movimientos") return json({ ambiente: amb, movimientos: await movimientosEntre(store, amb, desde, hasta) });
     if (accion === "exportar") {
       await auditar(store, amb, "exportar", disp, `${desde} a ${hasta}`);
       await alertar(vigia, req, "caja-descarga", `Se descargaron las ventas del ${desde} al ${hasta} desde la Caja (${equipo(req)}). Si no fueron ustedes, cambien CLAVE_CAJA en Netlify.`);
@@ -231,7 +306,8 @@ export default async (req) => {
     if (await store.get(k, { type: "json" })) return json({ ok: true, id: v.id, total: totalVenta(v), repetida: true });
     await store.setJSON(k, v);
     await auditar(store, amb, "venta", disp, `${v.id} ${totalVenta(v)}`);
-    return json({ ok: true, id: v.id, total: totalVenta(v) });
+    const avisos = await stockPorVenta(store, amb, v, -1, disp);
+    return json({ ok: true, id: v.id, total: totalVenta(v), avisos });
   }
 
   if (datos.accion === "borrar") {
@@ -243,6 +319,7 @@ export default async (req) => {
     await store.setJSON(`papelera/${amb}/${datos.fecha}/${datos.id}`, { ...v, borrada: new Date().toISOString(), borrada_por: disp });
     await store.delete(k);
     await auditar(store, amb, "borrar", disp, datos.id);
+    await stockPorVenta(store, amb, v, +1, disp);
     const kB = `borrados/${amb}/${hoy}`;
     const n = (((await store.get(kB, { type: "json", consistency: "strong" })) || { n: 0 }).n) + 1;
     await store.setJSON(kB, { n });
@@ -270,6 +347,60 @@ export default async (req) => {
     await store.setJSON(k, precios);
     await auditar(store, amb, "precio", disp, `${datos.producto} ${datos.precio}`);
     return json({ ok: true, precios });
+  }
+
+  if (datos.accion === "entrada") {
+    // Llegó mercadería: suma stock y recalcula el costo promedio ponderado.
+    const desc = texto(datos.descripcion, 80), talla = texto(datos.talla, 12);
+    if (!idProducto(datos.producto) || !desc) return json({ error: "Falta la prenda." }, 400);
+    if (!entero(datos.cantidad, 1, 10000)) return json({ error: "Cantidad inválida (1 a 10.000)." }, 400);
+    if (datos.costo != null && !entero(datos.costo, 0, 5000000)) return json({ error: "Costo inválido." }, 400);
+    if (datos.minimo != null && !entero(datos.minimo, 0, 10000)) return json({ error: "Mínimo inválido." }, 400);
+    const inv = await leerInv(store, amb);
+    if (Object.keys(inv).length >= 3000) return json({ error: "El inventario llegó al máximo de 3.000 prendas y tallas." }, 400);
+    const c = claveInv(datos.producto, desc, talla);
+    const x = inv[c] || { producto: datos.producto || null, descripcion: desc, talla, stock: 0, costo: null, minimo: 0, creado: new Date().toISOString() };
+    if (datos.costo) { const base = Math.max(0, x.stock); x.costo = x.costo && base ? Math.round((x.costo * base + datos.costo * datos.cantidad) / (base + datos.cantidad)) : datos.costo; }
+    x.stock += datos.cantidad;
+    if (datos.minimo != null) x.minimo = datos.minimo;
+    x.actualizado = new Date().toISOString();
+    inv[c] = x;
+    await store.setJSON(`inventario/${amb}`, inv);
+    await registrarMov(store, amb, { tipo: "entrada", clave: c, cantidad: datos.cantidad, costo: datos.costo || null, proveedor: texto(datos.proveedor, 40), nota: texto(datos.nota, 100), dispositivo: disp });
+    await auditar(store, amb, "entrada", disp, `${c} +${datos.cantidad}`);
+    return json({ ok: true, clave: c, item: x });
+  }
+
+  if (datos.accion === "ajuste") {
+    // Conteo real: deja el stock en lo contado y registra la diferencia (merma, error o pérdida).
+    if (!claveValida(datos.clave)) return json({ error: "Prenda inválida." }, 400);
+    const inv = await leerInv(store, amb);
+    const x = inv[datos.clave];
+    if (!x) return json({ error: "Esa prenda no está en el inventario." }, 404);
+    if (datos.stock != null && !entero(datos.stock, 0, 10000)) return json({ error: "Conteo inválido." }, 400);
+    if (datos.minimo != null && !entero(datos.minimo, 0, 10000)) return json({ error: "Mínimo inválido." }, 400);
+    if (datos.costo != null && !entero(datos.costo, 0, 5000000)) return json({ error: "Costo inválido." }, 400);
+    const antes = x.stock;
+    if (datos.stock != null) x.stock = datos.stock;
+    if (datos.minimo != null) x.minimo = datos.minimo;
+    if (datos.costo != null) x.costo = datos.costo || null;
+    x.actualizado = new Date().toISOString();
+    await store.setJSON(`inventario/${amb}`, inv);
+    if (datos.stock != null && datos.stock !== antes) await registrarMov(store, amb, { tipo: "ajuste", clave: datos.clave, cantidad: datos.stock - antes, nota: texto(datos.nota, 100), dispositivo: disp });
+    await auditar(store, amb, "ajuste", disp, `${datos.clave} ${antes}->${x.stock}`);
+    if (datos.stock != null && Math.abs(datos.stock - antes) >= AVISO_AJUSTE) await alertar(vigia, req, "caja-ajuste", `En la Caja se ajustó el stock de "${x.descripcion}" de ${antes} a ${x.stock} unidades (${equipo(req)}). Si no fueron ustedes, revisen el inventario y cambien CLAVE_CAJA en Netlify.`);
+    return json({ ok: true, item: x });
+  }
+
+  if (datos.accion === "quitar_inventario") {
+    if (!claveValida(datos.clave)) return json({ error: "Prenda inválida." }, 400);
+    const inv = await leerInv(store, amb);
+    if (!inv[datos.clave]) return json({ error: "Esa prenda no está en el inventario." }, 404);
+    await store.setJSON(`papelera/${amb}/inventario/${Date.now()}`, { clave: datos.clave, ...inv[datos.clave], quitada_por: disp });
+    delete inv[datos.clave];
+    await store.setJSON(`inventario/${amb}`, inv);
+    await auditar(store, amb, "quitar_inventario", disp, datos.clave);
+    return json({ ok: true });
   }
 
   return json({ error: "Acción desconocida." }, 400);
