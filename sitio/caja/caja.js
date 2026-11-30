@@ -4,7 +4,7 @@
    No pide ni guarda nombres, teléfonos ni datos de clientas. */
 (() => {
   "use strict";
-  const VERSION = "Versión 3.1 · noviembre 2026";
+  const VERSION = "Versión 3.2 · noviembre 2026";
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -65,6 +65,7 @@
   let dispositivo = leerLocal("angie-caja-equipo", "");
   if (!/^[a-z0-9]{16,32}$/.test(dispositivo)) { dispositivo = [...crypto.getRandomValues(new Uint8Array(12))].map(x => x.toString(16).padStart(2, "0")).join(""); guardarLocal("angie-caja-equipo", dispositivo); }
   let precios = leerLocal("angie-caja-precios", {});
+  let nombre = leerLocal("angie-caja-nombre", "");
   let inv = leerLocal("angie-caja-inv", { filas: [], resumen: null });
   let invMapa = {};
   const indexarInv = () => { invMapa = Object.fromEntries((inv.filas || []).map(f => [f.clave, f])); };
@@ -222,7 +223,7 @@
   function saludo() {
     const h = +hoyChile().hora.slice(0, 2);
     const s = h < 12 ? "Buenos días" : h < 20 ? "Buenas tardes" : "Buenas noches";
-    $("#saludo").innerHTML = `<b>${s}</b>${esc(fechaLarga(hoyChile().fecha))}`;
+    $("#saludo").innerHTML = `<b>${s}${nombre ? ", " + esc(nombre) : ""}</b>${esc(fechaLarga(hoyChile().fecha))}`;
   }
   function anillo(pct) {
     if (pct === null) { $("#hoy-anillo").innerHTML = ""; return; }
@@ -953,6 +954,58 @@
       ...notas.slice().sort(ordenNotas).map(n => [TIPO_NOTA[n.tipo].n, n.texto, n.prenda ? n.prenda.descripcion : "", n.prenda ? n.prenda.producto || "" : "", n.prenda ? n.prenda.talla : "", n.cantidad || "", n.aviso || "", n.hecha ? "hecha" : "pendiente", n.hecha_el || "", (n.creada || "").slice(0, 10)])]);
   });
 
+  // ================= SINCRONÍA =================
+  // Cada 45 segundos (solo con la app abierta y a la vista) se pregunta al servidor si algo cambió.
+  // Si otra persona anotó una venta, una nota o un cambio de stock, la pantalla se refresca sola.
+  // Si se publicó una versión nueva de la app o del catálogo de la página, se recarga sola cuando no hay nada a medio hacer.
+  let ultimoCambio = null, despliegueCargado = null, hayVersionNueva = false;
+  const algoAMedias = () => lineas.length > 0 || !$("#hoja").hidden || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
+  function actualizarApp() {
+    if (!hayVersionNueva) return;
+    if (algoAMedias()) return; // se reintenta en la próxima revisión
+    try { sessionStorage.setItem("angie-caja-actualizada", "1"); } catch (e) {}
+    location.reload();
+  }
+  function refrescarDatos() {
+    traerNotas().then(() => { if (vistaActual === "inicio") pintarAlertas(); }).catch(() => {});
+    if (vistaActual === "inicio") cargarInicio();
+    else if (vistaActual === "inventario") cargarInventario();
+    else if (vistaActual === "notas") cargarNotas();
+    else if (vistaActual === "precios") cargarPrecios();
+    else if (vistaActual === "resumen") cargarResumen();
+    else { traerInventario().catch(() => {}); api("GET", { accion: "precios" }).then(d => { precios = d.precios || {}; guardarLocal("angie-caja-precios", precios); }).catch(() => {}); }
+  }
+  let revisando = false;
+  async function revisarCambios() {
+    if (!sesion || document.hidden || !navigator.onLine || revisando) return;
+    revisando = true;
+    try {
+      const d = await api("GET", { accion: "cambios" });
+      if (despliegueCargado === null) despliegueCargado = d.despliegue;
+      else if (d.despliegue !== despliegueCargado) hayVersionNueva = true;
+      if (ultimoCambio !== null && d.t !== ultimoCambio) refrescarDatos();
+      ultimoCambio = d.t;
+      actualizarApp();
+    } catch (e) { if (e instanceof ErrorClave) pedirClave(e.message); }
+    finally { revisando = false; }
+  }
+  async function traerAjustes() {
+    try { const d = await api("GET", { accion: "ajustes" }); nombre = d.nombre || ""; guardarLocal("angie-caja-nombre", nombre); if (despliegueCargado === null) despliegueCargado = d.despliegue; }
+    catch (e) { /* se usa el nombre guardado en el celular */ }
+    $("#menu-nombre").textContent = nombre ? `La app te saluda: "${nombre}"` : "Cómo te saluda la app";
+    if (vistaActual === "inicio") saludo();
+  }
+  $("#ver-nombre").addEventListener("click", () => abrirHoja("Nombre para el saludo", `
+    <p class="ayuda">Así te saluda la app en Inicio. Se guarda en el servidor y se ve en todos los celulares de la familia.</p>
+    <div class="campo"><label for="nombre-saludo">Nombre</label><input id="nombre-saludo" type="text" maxlength="30" value="${esc(nombre)}" placeholder="Ej: Tía China"></div>
+    <button type="button" class="boton boton-principal" id="guardar-nombre">Guardar</button>`, c => {
+    c.onclick = async e => {
+      if (!e.target.closest("#guardar-nombre")) return;
+      try { const d = await api("POST", null, { accion: "ajustes", nombre: c.querySelector("#nombre-saludo").value.trim() }); nombre = d.nombre; guardarLocal("angie-caja-nombre", nombre); cerrarHoja(); aviso("Listo."); $("#menu-nombre").textContent = nombre ? `La app te saluda: "${nombre}"` : "Cómo te saluda la app"; }
+      catch (err) { fallo(err, "No se guardó el nombre"); }
+    };
+  }));
+
   // ================= MÁS =================
   window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); promptInstalar = e; $("#instalar").hidden = false; if (vistaActual === "inicio") pintarAlertas(); });
   window.addEventListener("appinstalled", () => { promptInstalar = null; $("#instalar").hidden = true; pintarAlertas(); aviso("¡Listo! La app quedó instalada con el ícono AS."); });
@@ -979,15 +1032,15 @@
       <li>Si se pierde un celular: cambien la clave CLAVE_CAJA en Netlify y todas las sesiones dejan de servir.</li>
     </ol>`));
   $("#salir").addEventListener("click", () => {
-    try { ["angie-caja-sesion", "angie-caja-precios", "angie-caja-inv", "angie-caja-notas"].forEach(k => localStorage.removeItem(k)); } catch (e) {}
-    sesion = ""; notas = []; inv = { filas: [], resumen: null }; indexarInv(); pedirClave("Sesión cerrada en este celular.");
+    try { ["angie-caja-sesion", "angie-caja-precios", "angie-caja-inv", "angie-caja-notas", "angie-caja-nombre"].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+    sesion = ""; nombre = ""; notas = []; inv = { filas: [], resumen: null }; indexarInv(); pedirClave("Sesión cerrada en este celular.");
   });
   $("#version").textContent = VERSION;
 
   // ================= ENTRADA =================
   function arrancar() {
     $("#pantalla-clave").hidden = true; $("#app").hidden = false;
-    ir("inicio"); enviarCola();
+    ir("inicio"); enviarCola(); traerAjustes(); setTimeout(revisarCambios, 3000);
     if (navigator.onLine) { cargarPrecios().then(() => { if (vistaActual === "inicio") pintarAlertas(); }); traerNotas().then(() => { if (vistaActual === "inicio") pintarAlertas(); }).catch(() => {}); }
     pintarBurbujaNotas();
     pintarLineas();
@@ -1009,11 +1062,19 @@
     } finally { b.disabled = false; b.textContent = "Entrar"; }
   });
 
-  window.addEventListener("online", () => { estadoConexion(); enviarCola(); });
+  window.addEventListener("online", () => { estadoConexion(); enviarCola(); revisarCambios(); });
   window.addEventListener("offline", estadoConexion);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && sesion && vistaActual === "inicio") cargarInicio(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && sesion) { saludo(); revisarCambios(); if (regSW) regSW.update().catch(() => {}); } });
   estadoConexion();
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/caja/sw.js", { scope: "/caja/" }).catch(() => {});
+  // Versión nueva de la app: el service worker nuevo toma el control y la pantalla se recarga sola cuando no hay nada a medio hacer.
+  let regSW = null;
+  if ("serviceWorker" in navigator) {
+    const habiaControl = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register("/caja/sw.js", { scope: "/caja/" }).then(r => { regSW = r; setInterval(() => r.update().catch(() => {}), 30 * 60e3); }).catch(() => {});
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (habiaControl) { hayVersionNueva = true; actualizarApp(); } });
+  }
+  try { if (sessionStorage.getItem("angie-caja-actualizada")) { sessionStorage.removeItem("angie-caja-actualizada"); setTimeout(() => aviso("App actualizada a la última versión."), 900); } } catch (e) {}
+  setInterval(() => revisarCambios(), 45e3);
 
   if (sesion) { arrancar(); const h = location.hash.slice(1); if (TITULOS[h]) ir(h); } else pedirClave();
 })();

@@ -1,6 +1,6 @@
 /* Service worker de la Caja de Angie's Secret: guarda la pantalla en el celular para que abra sin internet.
    Nunca guarda respuestas de /api/ (ventas, inventario, notas, precios ni la clave). Al cambiar VERSION se renueva todo. */
-const VERSION = "caja-4";
+const VERSION = "caja-5";
 const ARCHIVOS = ["/caja/", "/caja/caja.css", "/caja/caja.js", "/caja/manifest.webmanifest", "/caja/icono-192.png", "/caja/icono-512.png", "/caja/icono-maskable-512.png", "/caja/apple-touch-icon.png", "/caja/monograma.svg", "/js/datos.js"];
 
 self.addEventListener("install", e => {

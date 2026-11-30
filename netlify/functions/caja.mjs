@@ -224,10 +224,13 @@ function resumir(ventas, contadores, desde, hasta) {
   return r;
 }
 
-export default async (req) => {
+export default async (req, context) => {
   const clave = (globalThis.Netlify && (Netlify.env.get("CLAVE_CAJA") || Netlify.env.get("CLAVE_PANEL"))) || process.env.CLAVE_CAJA || process.env.CLAVE_PANEL || "";
   if (clave.length < 10) return json({ error: "La caja todavía no tiene clave. Créala en Netlify: Project configuration > Environment variables > CLAVE_CAJA (mínimo 10 caracteres)." }, 503);
-  const amb = ambiente(req);
+  // Los datos de la tienda son uno solo: la dirección de prueba y el sitio real leen y escriben lo mismo,
+  // así lo que la dueña anota no se pierde cuando la app pasa al sitio real. Las pruebas se hacen en el computador ("local").
+  const amb = ambiente(req) === "prueba" ? "prod" : ambiente(req);
+  const despliegue = (context && context.deploy && context.deploy.id) || "local";
   const store = getStore("caja");
   const vigia = getStore("vigia");
   const url = new URL(req.url);
@@ -275,6 +278,13 @@ export default async (req) => {
 
   if (req.method === "GET") {
     const accion = url.searchParams.get("accion") || "dia";
+    // Sincronía: el celular pregunta cada tanto si algo cambió (otra persona anotó algo) o si hay una versión nueva publicada.
+    if (accion === "cambios") return json({ t: ((await store.get(`cambios/${amb}`, { type: "json", consistency: "strong" })) || { t: 0 }).t, despliegue });
+    if (accion === "ajustes") {
+      const a = (await store.get(`ajustes/${amb}`, { type: "json" })) || {};
+      const nombre = a.nombre != null ? a.nombre : texto((globalThis.Netlify && Netlify.env.get("NOMBRE_SALUDO")) || process.env.NOMBRE_SALUDO || "", 30);
+      return json({ nombre, despliegue });
+    }
     if (accion === "precios") return json({ precios: (await store.get(`precios/${amb}`, { type: "json" })) || {} });
     if (accion === "notas") return json({ notas: Object.values((await store.get(`notas/${amb}`, { type: "json", consistency: "strong" })) || {}) });
     if (accion === "inventario") {
@@ -302,6 +312,15 @@ export default async (req) => {
   if (req.method !== "POST") return json({ error: "Método no permitido." }, 405);
   let datos;
   try { datos = await leerJson(req, 40000); } catch (e) { return json({ error: "Datos inválidos." }, 400); }
+  const marcarCambio = () => store.setJSON(`cambios/${amb}`, { t: Date.now() });
+
+  if (datos.accion === "ajustes") {
+    // Nombre para el saludo de la app (queda en el servidor, no en el código público).
+    const nombre = texto(datos.nombre, 30);
+    await store.setJSON(`ajustes/${amb}`, { nombre, cambiado: new Date().toISOString() });
+    await auditar(store, amb, "ajustes", disp, "nombre del saludo");
+    await marcarCambio(); return json({ ok: true, nombre });
+  }
 
   if (datos.accion === "venta") {
     const error = validarVenta(datos.venta);
@@ -315,7 +334,7 @@ export default async (req) => {
     await store.setJSON(k, v);
     await auditar(store, amb, "venta", disp, `${v.id} ${totalVenta(v)}`);
     const avisos = await stockPorVenta(store, amb, v, -1, disp);
-    return json({ ok: true, id: v.id, total: totalVenta(v), avisos });
+    await marcarCambio(); return json({ ok: true, id: v.id, total: totalVenta(v), avisos });
   }
 
   if (datos.accion === "borrar") {
@@ -332,7 +351,7 @@ export default async (req) => {
     const n = (((await store.get(kB, { type: "json", consistency: "strong" })) || { n: 0 }).n) + 1;
     await store.setJSON(kB, { n });
     if (n >= AVISO_BORRADOS) await alertar(vigia, req, "caja-borrados", `Hoy se borraron ${n} ventas en la Caja (${equipo(req)}). Están en la papelera y se pueden recuperar. Si no fueron ustedes, cambien CLAVE_CAJA en Netlify.`);
-    return json({ ok: true });
+    await marcarCambio(); return json({ ok: true });
   }
 
   if (datos.accion === "contador") {
@@ -342,7 +361,7 @@ export default async (req) => {
     const c = (await store.get(k, { type: "json", consistency: "strong" })) || { se_fueron: 0, wsp_sin_responder: 0 };
     c[datos.campo] = Math.max(0, (c[datos.campo] || 0) + datos.cambio);
     await store.setJSON(k, c);
-    return json({ ok: true, contador: c });
+    await marcarCambio(); return json({ ok: true, contador: c });
   }
 
   if (datos.accion === "precio") {
@@ -354,7 +373,7 @@ export default async (req) => {
     else return json({ error: "Precio inválido." }, 400);
     await store.setJSON(k, precios);
     await auditar(store, amb, "precio", disp, `${datos.producto} ${datos.precio}`);
-    return json({ ok: true, precios });
+    await marcarCambio(); return json({ ok: true, precios });
   }
 
   if (datos.accion === "entrada") {
@@ -376,7 +395,7 @@ export default async (req) => {
     await store.setJSON(`inventario/${amb}`, inv);
     await registrarMov(store, amb, { tipo: "entrada", clave: c, cantidad: datos.cantidad, costo: datos.costo || null, proveedor: texto(datos.proveedor, 40), nota: texto(datos.nota, 100), dispositivo: disp });
     await auditar(store, amb, "entrada", disp, `${c} +${datos.cantidad}`);
-    return json({ ok: true, clave: c, item: x });
+    await marcarCambio(); return json({ ok: true, clave: c, item: x });
   }
 
   if (datos.accion === "ajuste") {
@@ -397,7 +416,7 @@ export default async (req) => {
     if (datos.stock != null && datos.stock !== antes) await registrarMov(store, amb, { tipo: "ajuste", clave: datos.clave, cantidad: datos.stock - antes, nota: texto(datos.nota, 100), dispositivo: disp });
     await auditar(store, amb, "ajuste", disp, `${datos.clave} ${antes}->${x.stock}`);
     if (datos.stock != null && Math.abs(datos.stock - antes) >= AVISO_AJUSTE) await alertar(vigia, req, "caja-ajuste", `En la Caja se ajustó el stock de "${x.descripcion}" de ${antes} a ${x.stock} unidades (${equipo(req)}). Si no fueron ustedes, revisen el inventario y cambien CLAVE_CAJA en Netlify.`);
-    return json({ ok: true, item: x });
+    await marcarCambio(); return json({ ok: true, item: x });
   }
 
   if (datos.accion === "quitar_inventario") {
@@ -408,7 +427,7 @@ export default async (req) => {
     delete inv[datos.clave];
     await store.setJSON(`inventario/${amb}`, inv);
     await auditar(store, amb, "quitar_inventario", disp, datos.clave);
-    return json({ ok: true });
+    await marcarCambio(); return json({ ok: true });
   }
 
   if (datos.accion === "nota") {
@@ -429,7 +448,7 @@ export default async (req) => {
       hecha: !!n.hecha, fijada: !!n.fijada, creada: antes ? antes.creada : ahora, actualizada: ahora, hecha_el: n.hecha ? (antes && antes.hecha_el) || hoy : null };
     await store.setJSON(k, notas);
     await auditar(store, amb, antes ? "editar_nota" : "nota", disp, `${n.tipo} ${n.id}`);
-    return json({ ok: true, nota: notas[n.id] });
+    await marcarCambio(); return json({ ok: true, nota: notas[n.id] });
   }
 
   if (datos.accion === "borrar_nota") {
@@ -441,7 +460,7 @@ export default async (req) => {
     delete notas[datos.id];
     await store.setJSON(k, notas);
     await auditar(store, amb, "borrar_nota", disp, datos.id);
-    return json({ ok: true });
+    await marcarCambio(); return json({ ok: true });
   }
 
   return json({ error: "Acción desconocida." }, 400);
