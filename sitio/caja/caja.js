@@ -4,7 +4,7 @@
    No pide ni guarda nombres, teléfonos ni datos de clientas. */
 (() => {
   "use strict";
-  const VERSION = "Versión 3.3 · noviembre 2026";
+  const VERSION = "Versión 3.4 · noviembre 2026";
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -15,8 +15,8 @@
   const guardarLocal = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   const leerLocal = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } };
   const vibrar = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
-  const NOMBRES = { tienda: "Tienda", whatsapp: "WhatsApp", pagina: "Página web", instagram: "Instagram", facebook: "Facebook", otro: "Otro", efectivo: "Efectivo", debito: "Débito", credito: "Crédito", transferencia: "Transferencia", ninguno: "Sin descuento", bienvenida: "Bienvenida" };
-  const TITULOS = { inicio: "Inicio", vender: "Nueva venta", inventario: "Inventario", resumen: "Resumen", mas: "Más", precios: "Precios", notas: "Notas" };
+  const NOMBRES = { tienda: "Tienda", whatsapp: "WhatsApp", pagina: "Página web", instagram: "Instagram", facebook: "Facebook", otro: "Otro", efectivo: "Efectivo", debito: "Débito", credito: "Crédito", transferencia: "Transferencia", fiado: "Fiado", ninguno: "Sin descuento", bienvenida: "Bienvenida" };
+  const TITULOS = { inicio: "Inicio", vender: "Nueva venta", inventario: "Inventario", resumen: "Resumen", mas: "Más", precios: "Precios", notas: "Notas", fiados: "Fiados" };
 
   // ---------- Fechas de Chile ----------
   function hoyChile() {
@@ -115,6 +115,7 @@
   let cola = leerLocal("angie-caja-cola", []);
   let colaNotas = leerLocal("angie-caja-cola-notas", []);
   let notas = leerLocal("angie-caja-notas", []);
+  let fiados = leerLocal("angie-caja-fiados", []);
   function estadoConexion() {
     const sin = !navigator.onLine;
     const n = cola.length + colaNotas.length;
@@ -150,17 +151,18 @@
       if (vista !== "inicio" && !vistaEnHistoria) vistaEnHistoria = historia({ vista });
       else if (vista === "inicio" && vistaEnHistoria && !hojaEnHistoria) { vistaEnHistoria = false; volverHistoria(); }
     }
-    const tab = vista === "precios" || vista === "notas" ? "mas" : vista;
+    const tab = ["precios", "notas", "fiados"].includes(vista) ? "mas" : vista;
     $$(".tabbar button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false"));
     $$("[data-vista]").forEach(s => { s.hidden = s.dataset.vista !== vista; });
     $("#total-fijo").hidden = vista !== "vender";
     $("#titulo-seccion").textContent = TITULOS[vista];
-    $("#sub-seccion").textContent = vista === "precios" || vista === "notas" ? "Más · Angie's Secret" : "Angie's Secret";
+    $("#sub-seccion").textContent = ["precios", "notas", "fiados"].includes(vista) ? "Más · Angie's Secret" : "Angie's Secret";
     if (!repetida || opciones.recargar !== false) window.scrollTo({ top: 0, behavior: repetida ? "smooth" : "auto" });
     if (vista === "inicio") cargarInicio();
     if (vista === "inventario") { if (opciones.filtro) elegirChip("#filtro-inv", opciones.filtro); cargarInventario(); }
     if (vista === "resumen") cargarResumen();
     if (vista === "precios") cargarPrecios();
+    if (vista === "fiados") { if (opciones.filtro) elegirChip("#filtro-fiados", opciones.filtro); cargarFiados(); }
     if (vista === "notas") { if (opciones.filtro) elegirChip("#filtro-notas", opciones.filtro); cargarNotas(); }
     if (vista === "vender" && !lineas.length) setTimeout(() => $("#buscar").focus(), 150);
   }
@@ -310,6 +312,11 @@
     const vencen = notas.filter(n => !n.hecha && n.aviso && n.aviso <= hoyF).sort((x, y) => x.aviso.localeCompare(y.aviso));
     vencen.slice(0, 3).forEach(n => a.push(`<button type="button" class="alerta mal" data-nota="${esc(n.id)}">${ico("campana")}<span><b>${n.aviso < hoyF ? "Atrasado" : "Hoy"}: ${esc(resumenNota(n, 60))}</b>Toca para verlo o marcarlo como hecho.</span>${fl}</button>`));
     if (vencen.length > 3) a.push(`<button type="button" class="alerta mal" data-ir="notas" data-filtro="recordar">${ico("campana")}<span><b>${vencen.length - 3} recordatorios más para hoy</b>Ver todos.</span>${fl}</button>`);
+    const deben = fiados.filter(c => c.saldo > 0);
+    if (deben.length) {
+      const total = deben.reduce((s, c) => s + c.saldo, 0), viejas = deben.filter(c => c.dias > 30).length;
+      a.push(`<button type="button" class="alerta ${viejas ? "oro" : "info"}" data-ir="fiados" data-filtro="${viejas ? "antiguas" : "deben"}">${ico("fiado")}<span><b>Te deben ${pesos(total)} (${deben.length} clienta${deben.length > 1 ? "s" : ""})</b>${viejas ? `${viejas} cuenta${viejas > 1 ? "s" : ""} con más de 30 días.` : "Toca para ver quién debe y anotar abonos."}</span>${fl}</button>`);
+    }
     const compras = notas.filter(n => !n.hecha && (n.tipo === "comprar" || n.tipo === "falta")).length;
     if (compras) a.push(`<button type="button" class="alerta oro" data-ir="notas" data-filtro="compras">${ico("carro")}<span><b>${compras} cosa${compras > 1 ? "s" : ""} en la lista de compras</b>Ideas de compra y productos que faltan.</span>${fl}</button>`);
     if (cola.length) a.push(`<button type="button" class="alerta oro" data-accion="enviar">${ico("descargar")}<span><b>${cola.length} venta${cola.length > 1 ? "s" : ""} en el celular sin enviar</b>Toca para enviarlas ahora.</span>${fl}</button>`);
@@ -333,7 +340,7 @@
 
   function tarjetaVenta(v, pendiente, i = 0) {
     const bruto = v.items.reduce((s, it) => s + it.cantidad * it.precio, 0);
-    const etq = [`<span class="etq azul">${esc(NOMBRES[v.medio] || v.medio)}</span>`];
+    const etq = [`<span class="etq ${v.medio === "fiado" ? "oro" : "azul"}">${esc(NOMBRES[v.medio] || v.medio)}${v.medio === "fiado" && v.fiado ? " · " + esc(v.fiado.nombre || (fiados.find(c => c.id === v.fiado.cliente) || {}).nombre || "") : ""}</span>`];
     if (v.canal !== "tienda") etq.push(`<span class="etq rosa">${esc(NOMBRES[v.canal] || v.canal)}</span>`);
     if (v.descuento) etq.push(`<span class="etq oro">−${pesos(v.descuento)}</span>`);
     if (v.envio) etq.push(`<span class="etq">envío ${pesos(v.envio)}</span>`);
@@ -367,7 +374,22 @@
   // ================= VENDER =================
   let lineas = [];
   const canal = chips("#canal", v => { $("#bloque-envio").hidden = v === "tienda"; if (v === "tienda") $("#envio").value = 0; calcular(); });
-  const medio = chips("#medio");
+  const medio = chips("#medio", v => { $("#bloque-fiado").hidden = v !== "fiado"; if (v === "fiado") { if (!fiados.length) traerFiados().catch(() => {}); setTimeout(() => $("#fiado-cliente").focus(), 100); } calcular(); });
+  // Fiado al vender: se elige una clienta que ya tiene cuenta o se escribe un nombre nuevo.
+  let fiadoElegida = null;
+  $("#fiado-cliente").addEventListener("input", () => {
+    fiadoElegida = null;
+    const q = norm($("#fiado-cliente").value);
+    const res = q ? fiados.filter(c => norm(c.nombre).includes(q)).slice(0, 5) : [];
+    $("#fiado-sug").innerHTML = res.map(c => `<li><button type="button" data-cid="${esc(c.id)}"><span>${esc(c.nombre)}<small>${c.saldo > 0 ? "debe " + pesos(c.saldo) : "al día"}</small></span><i class="mas">✓</i></button></li>`).join("");
+    calcular();
+  });
+  $("#fiado-sug").addEventListener("click", e => {
+    const b = e.target.closest("[data-cid]"); if (!b) return;
+    const c = fiados.find(x => x.id === b.dataset.cid); if (!c) return;
+    fiadoElegida = c; $("#fiado-cliente").value = c.nombre; $("#fiado-sug").innerHTML = ""; vibrar(8); calcular();
+  });
+  $("#fiado-abono").addEventListener("input", calcular);
   const descuentoTipo = chips("#descuento", v => { $("#descuento-otro").hidden = v !== "otro"; calcular(); });
 
   $("#buscar").addEventListener("input", () => {
@@ -460,8 +482,14 @@
     $("#detalle-total").textContent = lineas.length ? `${u} prenda${u > 1 ? "s" : ""}${m.descuento ? ` · −${pesos(m.descuento)}` : ""}${m.envio ? ` · envío ${pesos(m.envio)}` : ""}` : "Agrega al menos una prenda";
     $("#ayuda-descuento").hidden = !m.ayuda; $("#ayuda-descuento").textContent = m.ayuda;
     const faltan = lineas.filter(l => !l.descripcion.trim() || !(l.precio > 0)).length;
-    $("#guardar").disabled = !lineas.length || faltan > 0;
-    $("#guardar").textContent = faltan ? `Falta precio` : "Cobrar";
+    const esFiado = medio() === "fiado", sinClienta = esFiado && !$("#fiado-cliente").value.trim();
+    $("#guardar").disabled = !lineas.length || faltan > 0 || sinClienta;
+    $("#guardar").textContent = faltan ? `Falta precio` : sinClienta ? "Falta la clienta" : esFiado ? "Anotar fiado" : "Cobrar";
+    if (esFiado) {
+      const ab = Math.min(m.total, Math.max(0, Math.round(+$("#fiado-abono").value || 0)));
+      const previo = fiadoElegida ? fiadoElegida.saldo : (fiados.find(c => norm(c.nombre) === norm($("#fiado-cliente").value)) || {}).saldo || 0;
+      $("#fiado-ayuda").textContent = $("#fiado-cliente").value.trim() ? `Queda debiendo ${pesos(m.total - ab)} por esta compra${previo ? `; con lo anterior, ${pesos(previo + m.total - ab)} en total` : ""}.` : "";
+    }
     $("#burbuja-venta").hidden = !u; $("#burbuja-venta").textContent = u;
   }
 
@@ -489,10 +517,16 @@
       descuento_tipo: descuentoTipo(), descuento: m.descuento, envio: m.envio,
       envoltorio: $("#envoltorio").checked, boleta: $("#boleta").checked, nota: $("#nota").value.trim()
     };
+    if (venta.medio === "fiado") {
+      const nombreF = $("#fiado-cliente").value.replace(/\S+@\S+/g, "").replace(/\+?\d[\d .-]{6,}\d/g, "").replace(/\s+/g, " ").trim();
+      const existente = fiadoElegida || fiados.find(c => norm(c.nombre) === norm(nombreF));
+      venta.fiado = { cliente: existente ? existente.id : null, nombre: existente ? existente.nombre : nombreF.slice(0, 40), abono: Math.min(m.total, Math.max(0, Math.round(+$("#fiado-abono").value || 0))) };
+    }
     $("#guardar").disabled = true;
     try {
       const r = await api("POST", null, { accion: "venta", venta });
-      celebrar(m.total, "Venta guardada");
+      celebrar(m.total, venta.medio === "fiado" ? `Fiado anotado a ${venta.fiado.nombre}: queda debiendo ${pesos(m.total - venta.fiado.abono)}` : "Venta guardada");
+      if (venta.medio === "fiado") traerFiados().catch(() => {});
       if (r.avisos && r.avisos.length) setTimeout(() => aviso(r.avisos.join(" "), 7000), 1600);
       inv.actualizado = 0;
     } catch (e) {
@@ -509,6 +543,7 @@
     $("#nota").value = ""; $("#envoltorio").checked = false; $("#boleta").checked = true;
     $("#monto-descuento").value = ""; $("#envio").value = 0; $("#fecha-venta").value = "";
     elegirChip("#descuento", "ninguno"); elegirChip("#canal", "tienda"); elegirChip("#medio", "efectivo");
+    $("#bloque-fiado").hidden = true; $("#fiado-cliente").value = ""; $("#fiado-abono").value = ""; $("#fiado-sug").innerHTML = ""; fiadoElegida = null;
     $("#descuento-otro").hidden = true; $("#bloque-envio").hidden = true; $(".mas-detalles").open = false;
     $("#mensaje-venta").textContent = "";
     calcular();
@@ -995,9 +1030,11 @@
   }
   function refrescarDatos() {
     traerNotas().then(() => { if (vistaActual === "inicio") pintarAlertas(); }).catch(() => {});
+    if (vistaActual !== "fiados") traerFiados().then(() => { if (vistaActual === "inicio") pintarAlertas(); }).catch(() => {});
     if (vistaActual === "inicio") cargarInicio();
     else if (vistaActual === "inventario") cargarInventario();
     else if (vistaActual === "notas") cargarNotas();
+    else if (vistaActual === "fiados") cargarFiados();
     else if (vistaActual === "precios") cargarPrecios();
     else if (vistaActual === "resumen") cargarResumen();
     else { traerInventario().catch(() => {}); api("GET", { accion: "precios" }).then(d => { precios = d.precios || {}; guardarLocal("angie-caja-precios", precios); }).catch(() => {}); }
@@ -1055,14 +1092,176 @@
       <li>Después de 8 claves equivocadas en un día, ese origen queda <b>bloqueado</b> hasta mañana.</li>
       <li>Llega un <b>correo de aviso</b> si entran desde un equipo nuevo, si hay varios intentos fallidos, si se descargan las ventas, si se borran muchas ventas o si se corrige mucho el stock.</li>
       <li>Nada se borra de verdad: ventas y prendas quitadas van a una <b>papelera</b> y todo queda en un <b>registro</b>.</li>
-      <li>La app no pide ni guarda <b>nombres, teléfonos, correos ni RUT</b> de clientas; si se escriben en una nota, se eliminan solos.</li>
+      <li>La app no guarda <b>teléfonos, correos, direcciones ni RUT</b> de clientas; si se escriben, se eliminan solos. Solo en <b>Fiados</b> se anota el nombre o un apodo de quien debe, para poder cobrar, y la cuenta se puede quitar cuando queda en $0.</li>
       <li>Si se pierde un celular: cambien la clave CLAVE_CAJA en Netlify y todas las sesiones dejan de servir.</li>
     </ol>`));
   $("#salir").addEventListener("click", () => {
-    try { ["angie-caja-sesion", "angie-caja-precios", "angie-caja-inv", "angie-caja-notas", "angie-caja-nombre"].forEach(k => localStorage.removeItem(k)); } catch (e) {}
-    sesion = ""; nombre = ""; notas = []; inv = { filas: [], resumen: null }; indexarInv(); pedirClave("Sesión cerrada en este celular.");
+    try { ["angie-caja-sesion", "angie-caja-precios", "angie-caja-inv", "angie-caja-notas", "angie-caja-nombre", "angie-caja-fiados"].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+    sesion = ""; nombre = ""; notas = []; fiados = []; inv = { filas: [], resumen: null }; indexarInv(); pedirClave("Sesión cerrada en este celular.");
   });
   $("#version").textContent = VERSION;
+
+  // ================= FIADOS =================
+  // Cuentas de clientas que se llevan ropa fiada: lo que deben (cargos) y lo que van pagando (abonos), con su saldo.
+  const filtroFiados = chips("#filtro-fiados", () => pintarFiados());
+  function pintarBurbujaFiados() {
+    const n = fiados.filter(c => c.saldo > 0).length;
+    $("#burbuja-fiados").hidden = !n; $("#burbuja-fiados").textContent = n;
+    const total = fiados.reduce((s, c) => s + Math.max(0, c.saldo), 0);
+    $("#menu-fiados").textContent = n ? `Te deben ${pesos(total)} (${n} clienta${n > 1 ? "s" : ""})` : "Quién debe y cuánto";
+  }
+  async function traerFiados(exportar) {
+    const d = await api("GET", exportar ? { accion: "fiados", exportar: "1" } : { accion: "fiados" });
+    fiados = d.clientas; guardarLocal("angie-caja-fiados", fiados); pintarBurbujaFiados();
+    return fiados;
+  }
+  async function cargarFiados() {
+    pintarFiados();
+    try { await traerFiados(); pintarFiados(); } catch (e) { if (e instanceof ErrorClave) return pedirClave(e.message); }
+  }
+  function pintarFiados() {
+    const deben = fiados.filter(c => c.saldo > 0);
+    const hoyF = hoyChile().fecha, mes = hoyF.slice(0, 7);
+    const cobradoMes = fiados.reduce((s, c) => s + c.movimientos.filter(m => m.tipo === "abono" && m.fecha.startsWith(mes)).reduce((a, m) => a + m.monto, 0), 0);
+    $("#cifras-fiados").innerHTML = cifra(pesos(deben.reduce((s, c) => s + c.saldo, 0)), "por cobrar", "destacada") + cifra(deben.length, deben.length === 1 ? "clienta debe" : "clientas deben", "", 1) + cifra(pesos(cobradoMes), "abonado este mes", "", 2);
+    const q = norm($("#buscar-fiado").value), f = filtroFiados();
+    const lista = fiados.filter(c => (!q || norm(c.nombre + " " + (c.nota || "")).includes(q)) && (f === "todas" || (f === "deben" && c.saldo > 0) || (f === "antiguas" && c.saldo > 0 && c.dias > 30) || (f === "aldia" && c.saldo <= 0)))
+      .sort((a, b) => (b.saldo > 0) - (a.saldo > 0) || b.dias - a.dias || b.saldo - a.saldo || a.nombre.localeCompare(b.nombre));
+    $("#lista-fiados").innerHTML = lista.map((c, i) => {
+      const meta = [];
+      if (c.saldo > 0) meta.push(`<span class="etq ${c.dias > 60 ? "rojo" : c.dias > 30 ? "oro" : ""}">${c.dias ? `debe hace ${c.dias} día${c.dias > 1 ? "s" : ""}` : "desde hoy"}</span>`);
+      if (c.ultimo_abono) meta.push(`<span class="etq verde">último abono ${esc(fechaCorta(c.ultimo_abono))}</span>`);
+      if (c.nota) meta.push(`<span class="etq">${esc(c.nota)}</span>`);
+      const pct = c.cargado ? Math.round(100 * c.abonado / c.cargado) : 0;
+      return `<button type="button" class="cuenta ${c.saldo <= 0 ? "aldia" : c.dias > 30 ? "vieja" : ""}" data-cid="${esc(c.id)}" style="animation-delay:${Math.min(i, 12) * 25}ms">
+        <div class="cuenta-info"><b>${esc(c.nombre)}</b><div class="meta">${meta.join("")}</div>${c.cargado ? `<div class="barra-stock"><i style="width:${Math.max(3, pct)}%"></i></div>` : ""}</div>
+        <div class="cuenta-saldo"><b>${c.saldo > 0 ? pesos(c.saldo) : "Al día"}</b><span>${c.saldo > 0 ? "debe" : c.cargado ? "pagado" : "sin deuda"}</span></div></button>`;
+    }).join("") || `<div class="vacio"><img src="/caja/monograma.svg" alt="" width="56" height="56"><p>${fiados.length ? "Nadie en este filtro." : "Aquí se anota quién se lleva ropa fiada y cuánto va abonando."}</p>${fiados.length ? "" : `<button type="button" class="boton boton-principal" id="primer-fiado">Anotar un fiado</button>`}</div>`;
+  }
+  $("#buscar-fiado").addEventListener("input", pintarFiados);
+  $("#lista-fiados").addEventListener("click", e => {
+    if (e.target.closest("#primer-fiado")) { hojaNuevaCuenta(); return; }
+    const b = e.target.closest("[data-cid]"); if (b) hojaCuenta(b.dataset.cid);
+  });
+  $("#nueva-cuenta").addEventListener("click", () => hojaNuevaCuenta());
+
+  function actualizarCuenta(c) {
+    fiados = fiados.filter(x => x.id !== c.id).concat(c); guardarLocal("angie-caja-fiados", fiados);
+    pintarBurbujaFiados(); if (vistaActual === "fiados") pintarFiados(); else if (vistaActual === "inicio") pintarAlertas();
+  }
+
+  function hojaNuevaCuenta() {
+    abrirHoja("Nuevo fiado", `
+      <div class="campo"><label for="nc-nombre">Nombre o apodo de la clienta</label><input id="nc-nombre" type="text" maxlength="40" placeholder="Ej: Sra. Marta (la del pasaje)" autocomplete="off"></div>
+      <ul class="resultados" id="nc-sug"></ul>
+      <div class="dos"><div class="campo"><label for="nc-monto">¿Cuánto debe?</label><input id="nc-monto" type="number" inputmode="numeric" min="0" step="1" placeholder="$"></div>
+      <div class="campo"><label for="nc-fecha">Desde el día</label><input id="nc-fecha" type="date" value="${hoyChile().fecha}" max="${hoyChile().fecha}"></div></div>
+      <div class="campo"><label for="nc-detalle">¿Qué se llevó? (opcional)</label><input id="nc-detalle" type="text" maxlength="80" placeholder="Ej: 2 pijamas de polar"></div>
+      <div class="campo"><label for="nc-nota">Nota (opcional)</label><input id="nc-nota" type="text" maxlength="100" placeholder="Ej: paga cuando vuelva de viaje"></div>
+      <button type="button" class="boton boton-principal" id="nc-guardar">Anotar fiado</button>
+      <p class="ayuda">Si lo que se llevó está en el catálogo, conviene anotarlo en Vender con pago "Fiado": así también descuenta el stock. Aquí se anotan deudas antiguas o sueltas. No escribas teléfonos ni RUT.</p>`, c => {
+      c.oninput = e => {
+        if (e.target.id !== "nc-nombre") return;
+        const q = norm(e.target.value);
+        c.querySelector("#nc-sug").innerHTML = q ? fiados.filter(x => norm(x.nombre).includes(q)).slice(0, 4).map(x => `<li><button type="button" data-cid="${esc(x.id)}"><span>${esc(x.nombre)}<small>Ya tiene cuenta${x.saldo > 0 ? ": debe " + pesos(x.saldo) : ""} · tocar para abrirla</small></span><i class="mas">›</i></button></li>`).join("") : "";
+      };
+      c.onclick = async e => {
+        const s = e.target.closest("#nc-sug [data-cid]");
+        if (s) { cerrarHoja(); setTimeout(() => hojaCuenta(s.dataset.cid), 230); return; }
+        if (!e.target.closest("#nc-guardar")) return;
+        const nombreN = c.querySelector("#nc-nombre").value.trim(), monto = Math.round(+c.querySelector("#nc-monto").value || 0);
+        if (!nombreN) { aviso("Escribe el nombre o un apodo."); return; }
+        const b = c.querySelector("#nc-guardar"); b.disabled = true;
+        try {
+          const id = nuevaId().slice(0, 16);
+          let r = await api("POST", null, { accion: "fiado_cliente", id, nombre: nombreN, nota: c.querySelector("#nc-nota").value.trim() });
+          if (monto > 0) r = await api("POST", null, { accion: "fiado_mov", cliente: r.clienta.id, mov: { id: nuevaId().slice(0, 16), tipo: "cargo", monto, fecha: c.querySelector("#nc-fecha").value || hoyChile().fecha, detalle: c.querySelector("#nc-detalle").value.trim() } });
+          actualizarCuenta(r.clienta); cerrarHoja();
+          celebrar(monto, `Fiado anotado a ${r.clienta.nombre}`);
+          if (!monto) $("#exito-monto").textContent = "✓";
+        } catch (err) { b.disabled = false; fallo(err, "No se pudo anotar"); }
+      };
+      setTimeout(() => { const i = c.querySelector("#nc-nombre"); if (i) i.focus(); }, 320);
+    });
+  }
+
+  function hojaCuenta(id) {
+    const c = fiados.find(x => x.id === id); if (!c) return;
+    let modo = null; // "abono" | "cargo" | "editar"
+    const html = () => `
+      <div class="saldo-grande ${c.saldo <= 0 ? "cero" : ""}"><b>${c.saldo > 0 ? pesos(c.saldo) : "Al día"}</b><span>${c.saldo > 0 ? `debe${c.dias ? ` desde hace ${c.dias} día${c.dias > 1 ? "s" : ""}` : ""} · ha abonado ${pesos(c.abonado)} de ${pesos(c.cargado)}` : c.cargado ? `pagó todo: ${pesos(c.cargado)}` : "sin deudas anotadas"}</span></div>
+      ${c.nota ? `<p class="ayuda">📝 ${esc(c.nota)}</p>` : ""}
+      <div class="dos-botones"><button type="button" class="boton boton-abono" data-modo="abono" ${c.saldo <= 0 ? "disabled" : ""}>Abonar</button><button type="button" class="boton boton-suave" data-modo="cargo">Agregar deuda</button></div>
+      ${modo === "abono" || modo === "cargo" ? `<div class="form-mov">
+        <div class="campo"><label for="mv-monto">${modo === "abono" ? "¿Cuánto pagó?" : "¿Cuánto más debe?"}</label><input id="mv-monto" type="number" inputmode="numeric" min="1" step="1" placeholder="$"></div>
+        ${modo === "abono" ? `<div class="rapidos">${[["Todo", c.saldo], ["La mitad", Math.round(c.saldo / 2)], ["$5.000", 5000], ["$10.000", 10000], ["$20.000", 20000]].filter(([, v]) => v > 0 && v <= c.saldo).map(([t, v]) => `<button type="button" data-monto="${v}">${t}${t === "Todo" || t === "La mitad" ? " · " + pesos(v) : ""}</button>`).join("")}</div>` : ""}
+        <div class="dos"><div class="campo"><label for="mv-fecha">Día</label><input id="mv-fecha" type="date" value="${hoyChile().fecha}" max="${hoyChile().fecha}"></div>
+        <div class="campo"><label for="mv-detalle">${modo === "abono" ? "Cómo pagó (opcional)" : "Qué se llevó (opcional)"}</label><input id="mv-detalle" type="text" maxlength="80" placeholder="${modo === "abono" ? "Ej: transferencia" : "Ej: 1 pijama"}"></div></div>
+        <button type="button" class="boton boton-principal" id="mv-guardar">${modo === "abono" ? "Guardar abono" : "Guardar deuda"}</button></div>` : ""}
+      ${modo === "editar" ? `<div class="form-mov"><div class="campo"><label for="ed-nombre">Nombre o apodo</label><input id="ed-nombre" type="text" maxlength="40" value="${esc(c.nombre)}"></div><div class="campo"><label for="ed-nota">Nota</label><input id="ed-nota" type="text" maxlength="100" value="${esc(c.nota || "")}"></div><button type="button" class="boton boton-principal" id="ed-guardar">Guardar</button></div>` : ""}
+      <span class="etiqueta">Movimientos</span>
+      ${c.movimientos.length ? c.movimientos.map(m => `<div class="mov"><span>${m.tipo === "abono" ? "Abono" : "Se llevó"}${m.detalle ? ": " + esc(m.detalle) : ""}<small>${esc(fechaCorta(m.fecha))} ${esc((m.hora || "").slice(0, 5))}${m.venta ? " · desde una venta" : ""}</small></span><b class="${m.tipo === "abono" ? "mas" : "menos"}">${m.tipo === "abono" ? "−" : "+"}${pesos(m.monto)}</b>${m.venta ? "" : `<button type="button" class="borrar-mov" data-mov="${esc(m.id)}" aria-label="Borrar movimiento">✕</button>`}</div>`).join("") : `<p class="ayuda">Sin movimientos.</p>`}
+      <div class="fila-botones"><button type="button" class="boton boton-suave" id="cu-enviar"><svg class="ico"><use href="#i-compartir"/></svg> Enviar saldo</button><button type="button" class="boton boton-suave" data-modo="editar">Editar</button></div>
+      ${c.saldo === 0 ? `<button type="button" class="boton boton-peligro ancho" id="cu-quitar">Quitar esta cuenta (está saldada)</button>` : ""}`;
+    abrirHoja(c.nombre, html(), cuerpo => {
+      const pintar = () => { cuerpo.innerHTML = html(); $("#hoja-titulo").textContent = c.nombre; };
+      cuerpo.onclick = async e => {
+        const md = e.target.closest("[data-modo]");
+        if (md && !md.disabled) { modo = modo === md.dataset.modo ? null : md.dataset.modo; pintar(); vibrar(6); const i = cuerpo.querySelector("#mv-monto, #ed-nombre"); if (i) setTimeout(() => i.focus(), 80); return; }
+        const r = e.target.closest("[data-monto]");
+        if (r) { cuerpo.querySelector("#mv-monto").value = r.dataset.monto; hojaSucia = true; vibrar(5); return; }
+        if (e.target.closest("#mv-guardar")) {
+          const monto = Math.round(+cuerpo.querySelector("#mv-monto").value || 0);
+          if (!(monto > 0)) { aviso("Escribe el monto."); return; }
+          if (modo === "abono" && monto > c.saldo) { aviso(`El abono no puede ser mayor que lo que debe (${pesos(c.saldo)}).`); return; }
+          const b = e.target.closest("#mv-guardar"); b.disabled = true;
+          try {
+            const res = await api("POST", null, { accion: "fiado_mov", cliente: c.id, mov: { id: nuevaId().slice(0, 16), tipo: modo, monto, fecha: cuerpo.querySelector("#mv-fecha").value || hoyChile().fecha, detalle: cuerpo.querySelector("#mv-detalle").value.trim() } });
+            const era = modo; Object.assign(c, res.clienta); actualizarCuenta(c); modo = null; hojaSucia = false; pintar();
+            if (era === "abono") { vibrar([18, 50, 28]); aviso(c.saldo <= 0 ? `¡${c.nombre} quedó al día!` : `Abono guardado. Ahora debe ${pesos(c.saldo)}.`, 3500); }
+            else aviso(`Deuda agregada. Ahora debe ${pesos(c.saldo)}.`, 3000);
+          } catch (err) { b.disabled = false; fallo(err, "No se pudo guardar"); }
+          return;
+        }
+        if (e.target.closest("#ed-guardar")) {
+          try {
+            const res = await api("POST", null, { accion: "fiado_cliente", id: c.id, nombre: cuerpo.querySelector("#ed-nombre").value.trim(), nota: cuerpo.querySelector("#ed-nota").value.trim() });
+            Object.assign(c, res.clienta); actualizarCuenta(c); modo = null; hojaSucia = false; pintar(); aviso("Guardado.");
+          } catch (err) { fallo(err, "No se pudo guardar"); }
+          return;
+        }
+        const bm = e.target.closest(".borrar-mov");
+        if (bm) {
+          if (bm.dataset.seguro !== "1") { bm.dataset.seguro = "1"; bm.textContent = "¿Borrar?"; vibrar(15); return; }
+          try { const res = await api("POST", null, { accion: "fiado_borrar_mov", cliente: c.id, mov: bm.dataset.mov }); Object.assign(c, res.clienta); actualizarCuenta(c); pintar(); aviso("Movimiento borrado (queda respaldo)."); }
+          catch (err) { fallo(err, "No se pudo borrar"); }
+          return;
+        }
+        if (e.target.closest("#cu-enviar")) {
+          const t = c.saldo > 0 ? `Hola ${c.nombre}, te escribo de Angie's Secret 😊 Te cuento que tu saldo pendiente es ${pesos(c.saldo)}${c.ultimo_abono ? ` (último abono el ${fechaCorta(c.ultimo_abono)})` : ""}. Cuando puedas, puedes abonar por partes. ¡Muchas gracias!` : `Hola ${c.nombre}, te escribo de Angie's Secret 😊 Tu cuenta quedó al día. ¡Muchas gracias!`;
+          try { if (navigator.share) await navigator.share({ text: t }); else { await navigator.clipboard.writeText(t); aviso("Mensaje copiado: pégalo en WhatsApp."); } } catch (err) {}
+          return;
+        }
+        const q = e.target.closest("#cu-quitar");
+        if (q) {
+          if (q.dataset.seguro !== "1") { q.dataset.seguro = "1"; q.textContent = "¿Seguro? Toca otra vez"; vibrar(15); return; }
+          try { await api("POST", null, { accion: "fiado_borrar_cliente", cliente: c.id }); fiados = fiados.filter(x => x.id !== c.id); guardarLocal("angie-caja-fiados", fiados); pintarBurbujaFiados(); cerrarHoja(); if (vistaActual === "fiados") pintarFiados(); aviso("Cuenta quitada (queda respaldo)."); }
+          catch (err) { fallo(err, "No se pudo quitar"); }
+        }
+      };
+    });
+  }
+
+  $("#exportar-fiados").addEventListener("click", async () => {
+    try {
+      await traerFiados(true);
+      if (!fiados.length) { aviso("No hay fiados anotados."); return; }
+      descargar(`fiados_${hoyChile().fecha}.csv`, [["clienta", "saldo", "total_fiado", "total_abonado", "debe_desde", "dias", "ultimo_abono", "nota"],
+        ...fiados.slice().sort((a, b) => b.saldo - a.saldo).map(c => [c.nombre, c.saldo, c.cargado, c.abonado, c.desde || "", c.dias, c.ultimo_abono || "", c.nota || ""])]);
+      setTimeout(() => descargar(`fiados_movimientos_${hoyChile().fecha}.csv`, [["clienta", "fecha", "hora", "tipo", "monto", "detalle", "id_venta"],
+        ...fiados.flatMap(c => c.movimientos.map(m => [c.nombre, m.fecha, m.hora || "", m.tipo, m.monto, m.detalle || "", m.venta || ""]))]), 600);
+    } catch (e) { fallo(e, "No se pudo descargar"); }
+  });
 
   // ================= DIAGNÓSTICO =================
   // Si la app falla o se cierra con un formulario a medio llenar, queda un registro (sin datos de clientas) para encontrar la causa.
@@ -1083,8 +1282,8 @@
   function arrancar() {
     $("#pantalla-clave").hidden = true; $("#app").hidden = false;
     ir("inicio"); enviarCola(); traerAjustes(); setTimeout(revisarCambios, 3000);
-    if (navigator.onLine) { cargarPrecios().then(() => { if (vistaActual === "inicio") pintarAlertas(); }); traerNotas().then(() => { if (vistaActual === "inicio") pintarAlertas(); }).catch(() => {}); }
-    pintarBurbujaNotas();
+    if (navigator.onLine) { cargarPrecios().then(() => { if (vistaActual === "inicio") pintarAlertas(); }); traerNotas().then(() => { if (vistaActual === "inicio") pintarAlertas(); }).catch(() => {}); traerFiados().then(() => { if (vistaActual === "inicio") pintarAlertas(); }).catch(() => {}); }
+    pintarBurbujaNotas(); pintarBurbujaFiados();
     pintarLineas();
   }
   $("#form-clave").addEventListener("submit", async e => {

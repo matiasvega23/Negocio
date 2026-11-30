@@ -42,6 +42,7 @@
   <symbol id="i-carro" viewBox="0 0 24 24"><path d="M3 4h2l2.4 11h10.2L20 7H6.2M9 20h.01M17 20h.01"/></symbol>
   <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"/></symbol>
   <symbol id="i-chincheta" viewBox="0 0 24 24"><path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8"/></symbol>
+  <symbol id="i-fiado" viewBox="0 0 24 24"><path d="M4 6h16v12H4zM4 10h16M8 15h3"/></symbol>
   <symbol id="i-compartir" viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 13v7h14v-7"/></symbol>
 </svg>
 
@@ -87,6 +88,7 @@
         <button type="button" class="accion" data-ir="vender"><span class="accion-ico a1"><svg class="ico"><use href="#i-caja"/></svg></span>Nueva venta</button>
         <button type="button" class="accion" data-abrir="entrada"><span class="accion-ico a2"><svg class="ico"><use href="#i-inventario"/></svg></span>Llegó mercadería</button>
         <button type="button" class="accion" data-ir="notas"><span class="accion-ico a3"><svg class="ico"><use href="#i-nota"/></svg><i class="burbuja burbuja-accion" id="burbuja-notas" hidden></i></span>Notas</button>
+        <button type="button" class="accion" data-ir="fiados"><span class="accion-ico a5"><svg class="ico"><use href="#i-fiado"/></svg><i class="burbuja burbuja-accion" id="burbuja-fiados" hidden></i></span>Fiados</button>
         <button type="button" class="accion" data-ir-cierre><span class="accion-ico a4"><svg class="ico"><use href="#i-cierre"/></svg></span>Cierre del día</button>
       </div>
 
@@ -133,7 +135,14 @@
           <button type="button" data-valor="debito" aria-pressed="false">Débito</button>
           <button type="button" data-valor="credito" aria-pressed="false">Crédito</button>
           <button type="button" data-valor="transferencia" aria-pressed="false">Transferencia</button>
+          <button type="button" data-valor="fiado" aria-pressed="false">Fiado</button>
           <button type="button" data-valor="otro" aria-pressed="false">Otro</button>
+        </div>
+        <div id="bloque-fiado" class="bloque-fiado" hidden>
+          <div class="campo"><label for="fiado-cliente">¿Quién se lo lleva fiado?</label><input id="fiado-cliente" type="text" maxlength="40" autocomplete="off" placeholder="Nombre o apodo (sin teléfono ni RUT)"></div>
+          <ul class="resultados" id="fiado-sug"></ul>
+          <div class="campo"><label for="fiado-abono">¿Pagó algo ahora? (opcional)</label><input id="fiado-abono" type="number" inputmode="numeric" min="0" step="1" placeholder="$0"></div>
+          <p class="ayuda" id="fiado-ayuda"></p>
         </div>
         <span class="etiqueta">Descuento</span>
         <div class="chips desliza" id="descuento" role="radiogroup" aria-label="Descuento">
@@ -202,6 +211,7 @@
     <section class="vista" data-vista="mas" hidden>
       <div class="menu">
         <button type="button" class="menu-fila" id="instalar" hidden><span class="accion-ico a1"><svg class="ico"><use href="#i-instalar"/></svg></span><span>Instalar la app en este celular<small>Queda con su ícono, como cualquier app</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <button type="button" class="menu-fila" data-ir="fiados"><span class="accion-ico a5"><svg class="ico"><use href="#i-fiado"/></svg></span><span>Fiados<small id="menu-fiados">Quién debe y cuánto</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" data-ir="notas"><span class="accion-ico a3"><svg class="ico"><use href="#i-nota"/></svg></span><span>Notas y lista de compras<small id="menu-notas">Recordatorios, ideas de compra y lo que falta</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" data-ir="precios"><span class="accion-ico a2"><svg class="ico"><use href="#i-precio"/></svg></span><span>Precios<small id="menu-precios">Precio de venta de cada prenda</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" id="ver-nombre"><span class="accion-ico a1"><svg class="ico"><use href="#i-inicio"/></svg></span><span>Nombre para el saludo<small id="menu-nombre">Cómo te saluda la app</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
@@ -209,7 +219,26 @@
         <button type="button" class="menu-fila" id="ver-seguridad"><span class="accion-ico a4"><svg class="ico"><use href="#i-candado"/></svg></span><span>Seguridad y privacidad<small>Cómo se protegen los datos</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" id="salir"><span class="accion-ico a5"><svg class="ico"><use href="#i-salir"/></svg></span><span>Cerrar sesión en este celular<small>Después pide la clave otra vez</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
       </div>
-      <p class="pie">Solo para la familia · No guarda nombres ni teléfonos de clientas · <span id="version"></span></p>
+      <p class="pie">Solo para la familia · Solo guarda el nombre de las clientas con fiado, nunca teléfonos ni RUT · <span id="version"></span></p>
+    </section>
+
+    <!-- FIADOS -->
+    <section class="vista" data-vista="fiados" hidden>
+      <div class="cifras cifras-3" id="cifras-fiados"></div>
+      <div class="buscador">
+        <svg class="ico"><use href="#i-buscar"/></svg>
+        <input id="buscar-fiado" type="search" placeholder="Buscar clienta" autocomplete="off" aria-label="Buscar clienta">
+      </div>
+      <div class="chips desliza" id="filtro-fiados" role="radiogroup" aria-label="Filtrar cuentas">
+        <button type="button" data-valor="deben" aria-pressed="true">Deben</button>
+        <button type="button" data-valor="antiguas" aria-pressed="false">Más de 30 días</button>
+        <button type="button" data-valor="aldia" aria-pressed="false">Al día</button>
+        <button type="button" data-valor="todas" aria-pressed="false">Todas</button>
+      </div>
+      <div id="lista-fiados"></div>
+      <div class="fila-botones"><button type="button" class="boton boton-suave" id="exportar-fiados"><svg class="ico"><use href="#i-descargar"/></svg> Excel</button></div>
+      <p class="pie">Se anota solo el nombre o un apodo de la clienta, para cobrar. Nada más: sin teléfonos, RUT ni direcciones. Cuando una cuenta queda en $0 se puede quitar.</p>
+      <button type="button" class="fab" id="nueva-cuenta" aria-label="Nuevo fiado"><svg class="ico"><use href="#i-caja"/></svg></button>
     </section>
 
     <!-- NOTAS -->

@@ -18,7 +18,7 @@ import { getStore } from "@netlify/blobs";
 import { ambiente, json, leerJson, ahoraChile, sumarDias, alertar, azar } from "../lib/comun.mjs";
 
 const CANALES = ["tienda", "whatsapp", "pagina", "instagram", "facebook", "otro"];
-const MEDIOS = ["efectivo", "debito", "credito", "transferencia", "otro"];
+const MEDIOS = ["efectivo", "debito", "credito", "transferencia", "fiado", "otro"];
 const DESCUENTOS = ["ninguno", "bienvenida", "otro"];
 const CONTADORES = ["se_fueron", "wsp_sin_responder"];
 const fechaValida = f => typeof f === "string" && /^\d{4}-\d{2}-\d{2}$/.test(f) && !isNaN(Date.parse(f + "T12:00:00Z"));
@@ -92,6 +92,11 @@ function validarVenta(v) {
   if (!DESCUENTOS.includes(v.descuento_tipo)) return "Tipo de descuento inválido.";
   if (!entero(v.descuento, 0, 5000000)) return "Descuento inválido.";
   if (!entero(v.envio, 0, 500000)) return "Envío inválido.";
+  if (v.medio === "fiado") {
+    const f = v.fiado || {};
+    if (!(idCliente(f.cliente) || texto(f.nombre, 40))) return "Falta la clienta del fiado.";
+    if (f.abono != null && !entero(f.abono, 0, 5000000)) return "Abono inválido.";
+  }
   const bruto = v.items.reduce((s, it) => s + it.cantidad * it.precio, 0);
   if (v.descuento > bruto) return "El descuento no puede ser mayor que el total de las prendas.";
   return null;
@@ -102,11 +107,51 @@ function limpiarVenta(v) {
     id: v.id, fecha: v.fecha, hora: v.hora, canal: v.canal, medio: v.medio,
     items: v.items.map(it => ({ producto: it.producto || null, descripcion: texto(it.descripcion, 80), talla: textoTalla(it.talla), cantidad: it.cantidad, precio: it.precio })),
     descuento_tipo: v.descuento_tipo, descuento: v.descuento, envio: v.envio,
-    envoltorio: !!v.envoltorio, boleta: !!v.boleta, nota: texto(v.nota, 140)
+    envoltorio: !!v.envoltorio, boleta: !!v.boleta, nota: texto(v.nota, 140),
+    ...(v.medio === "fiado" ? { fiado: { cliente: idCliente(v.fiado.cliente) ? v.fiado.cliente : null, nombre: texto(v.fiado.nombre, 40), abono: v.fiado.abono || 0 } } : {})
   };
 }
 
 const totalVenta = v => v.items.reduce((s, it) => s + it.cantidad * it.precio, 0) - v.descuento;
+
+// ---------- Fiados (cuentas por cobrar) ----------
+// Un documento con las clientas que deben: solo nombre o apodo y una nota corta (sin teléfono, RUT ni dirección).
+// Cada cuenta es una lista de movimientos: "cargo" (lo que se llevó fiado) y "abono" (lo que fue pagando). Saldo = cargos − abonos.
+const idCliente = s => typeof s === "string" && /^[a-z0-9]{8,24}$/.test(s);
+const normNombre = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+async function leerFiados(store, amb) { return (await store.get(`fiados/${amb}`, { type: "json", consistency: "strong" })) || {}; }
+function saldoCuenta(c) { return (c.movimientos || []).reduce((s, m) => s + (m.tipo === "cargo" ? m.monto : -m.monto), 0); }
+function resumenCuenta(c, hoy) {
+  const cargado = c.movimientos.filter(m => m.tipo === "cargo").reduce((s, m) => s + m.monto, 0);
+  const abonado = c.movimientos.filter(m => m.tipo === "abono").reduce((s, m) => s + m.monto, 0);
+  const saldo = cargado - abonado;
+  // Antigüedad: días desde el cargo más antiguo que todavía no se termina de pagar (los abonos pagan primero lo más antiguo).
+  let pagado = abonado, desde = null;
+  for (const m of c.movimientos.filter(m => m.tipo === "cargo").sort((a, b) => a.fecha.localeCompare(b.fecha))) {
+    if (pagado >= m.monto) { pagado -= m.monto; continue; }
+    desde = m.fecha; break;
+  }
+  const ultAbono = c.movimientos.filter(m => m.tipo === "abono").map(m => m.fecha).sort().pop() || null;
+  const dias = desde ? Math.round((Date.parse(hoy + "T12:00:00Z") - Date.parse(desde + "T12:00:00Z")) / 864e5) : 0;
+  return { id: c.id, nombre: c.nombre, nota: c.nota, creada: c.creada, cargado, abonado, saldo, desde, dias, ultimo_abono: ultAbono, movimientos: c.movimientos.slice().sort((a, b) => (b.fecha + b.hora).localeCompare(a.fecha + a.hora)) };
+}
+async function fiadoPorVenta(store, amb, v, disp) {
+  const fiados = await leerFiados(store, amb);
+  let c = v.fiado.cliente && fiados[v.fiado.cliente];
+  if (!c && v.fiado.nombre) c = Object.values(fiados).find(x => normNombre(x.nombre) === normNombre(v.fiado.nombre));
+  if (!c) {
+    if (Object.keys(fiados).length >= 300) return null;
+    const id = azar(10).toLowerCase().replace(/[^a-z0-9]/g, "").padEnd(12, "0").slice(0, 16);
+    c = fiados[id] = { id, nombre: v.fiado.nombre || "Sin nombre", nota: "", creada: new Date().toISOString(), movimientos: [] };
+  }
+  if (c.movimientos.some(m => m.venta === v.id)) return c.id;
+  const total = v.items.reduce((s, it) => s + it.cantidad * it.precio, 0) - v.descuento + v.envio;
+  const resumen = v.items.map(it => `${it.cantidad} ${it.descripcion}${it.talla ? " " + it.talla : ""}`).join(", ").slice(0, 80);
+  c.movimientos.push({ id: `v${v.id}`.slice(0, 24), tipo: "cargo", monto: total, fecha: v.fecha, hora: v.hora, detalle: resumen, venta: v.id, dispositivo: disp });
+  if (v.fiado.abono > 0) c.movimientos.push({ id: `a${v.id}`.slice(0, 24), tipo: "abono", monto: Math.min(v.fiado.abono, total), fecha: v.fecha, hora: v.hora, detalle: "Pagó al llevarse la ropa", venta: v.id, dispositivo: disp });
+  await store.setJSON(`fiados/${amb}`, fiados);
+  return c.id;
+}
 
 // ---------- Inventario ----------
 // Un solo documento por ambiente con el stock de cada prenda y talla; cada cambio queda como movimiento.
@@ -286,6 +331,14 @@ export default async (req, context) => {
       return json({ nombre, despliegue });
     }
     if (accion === "precios") return json({ precios: (await store.get(`precios/${amb}`, { type: "json" })) || {} });
+    if (accion === "fiados") {
+      const fiados = await leerFiados(store, amb);
+      if (url.searchParams.get("exportar") === "1") {
+        await auditar(store, amb, "exportar_fiados", disp, "");
+        await alertar(vigia, req, "caja-descarga-fiados", `Se descargó la planilla de fiados (nombres y saldos de clientas) desde la Caja (${equipo(req)}). Si no fueron ustedes, cambien CLAVE_CAJA en Netlify.`);
+      }
+      return json({ clientas: Object.values(fiados).map(c => resumenCuenta(c, hoy)) });
+    }
     if (accion === "notas") return json({ notas: Object.values((await store.get(`notas/${amb}`, { type: "json", consistency: "strong" })) || {}) });
     if (accion === "inventario") {
       const inv = await leerInv(store, amb);
@@ -346,6 +399,11 @@ export default async (req, context) => {
     await store.setJSON(k, v);
     await auditar(store, amb, "venta", disp, `${v.id} ${totalVenta(v)}`);
     const avisos = await stockPorVenta(store, amb, v, -1, disp);
+    if (v.medio === "fiado") {
+      const cid = await fiadoPorVenta(store, amb, v, disp);
+      if (!cid) avisos.push("No se pudo anotar el fiado: se llegó al máximo de 300 clientas. Revisa Fiados.");
+      else { v.fiado.cliente = cid; await store.setJSON(k, v); }
+    }
     await marcarCambio(); return json({ ok: true, id: v.id, total: totalVenta(v), avisos });
   }
 
@@ -359,6 +417,14 @@ export default async (req, context) => {
     await store.delete(k);
     await auditar(store, amb, "borrar", disp, datos.id);
     await stockPorVenta(store, amb, v, +1, disp);
+    if (v.medio === "fiado") {
+      const fiados = await leerFiados(store, amb);
+      for (const c of Object.values(fiados)) {
+        const quitados = c.movimientos.filter(m => m.venta === v.id);
+        if (quitados.length) { c.movimientos = c.movimientos.filter(m => m.venta !== v.id); await store.setJSON(`papelera/${amb}/fiados/${Date.now()}-${c.id}`, { cliente: c.id, nombre: c.nombre, movimientos: quitados, motivo: "venta borrada" }); }
+      }
+      await store.setJSON(`fiados/${amb}`, fiados);
+    }
     const kB = `borrados/${amb}/${hoy}`;
     const n = (((await store.get(kB, { type: "json", consistency: "strong" })) || { n: 0 }).n) + 1;
     await store.setJSON(kB, { n });
@@ -439,6 +505,70 @@ export default async (req, context) => {
     delete inv[datos.clave];
     await store.setJSON(`inventario/${amb}`, inv);
     await auditar(store, amb, "quitar_inventario", disp, datos.clave);
+    await marcarCambio(); return json({ ok: true });
+  }
+
+  if (datos.accion === "fiado_cliente") {
+    // Crear o renombrar una clienta con cuenta (solo nombre o apodo y una nota corta).
+    const nombre = texto(datos.nombre, 40), nota = texto(datos.nota, 100);
+    if (!nombre) return json({ error: "Escribe el nombre o un apodo de la clienta (sin teléfonos ni RUT)." }, 400);
+    const fiados = await leerFiados(store, amb);
+    let c = idCliente(datos.id) && fiados[datos.id];
+    if (!c) {
+      const igual = Object.values(fiados).find(x => normNombre(x.nombre) === normNombre(nombre));
+      if (igual) return json({ error: `Ya existe una cuenta con el nombre "${igual.nombre}". Usa esa o agrega un apellido o apodo distinto.`, id: igual.id }, 409);
+      if (Object.keys(fiados).length >= 300) return json({ error: "Se llegó al máximo de 300 clientas." }, 400);
+      if (!idCliente(datos.id)) return json({ error: "Identificador inválido." }, 400);
+      c = fiados[datos.id] = { id: datos.id, nombre, nota, creada: new Date().toISOString(), movimientos: [] };
+    } else { c.nombre = nombre; c.nota = nota; }
+    await store.setJSON(`fiados/${amb}`, fiados);
+    await auditar(store, amb, "fiado_cliente", disp, c.id);
+    await marcarCambio(); return json({ ok: true, clienta: resumenCuenta(c, hoy) });
+  }
+
+  if (datos.accion === "fiado_mov") {
+    // Agregar una deuda (cargo) o un pago (abono). Idempotente por el id del movimiento.
+    const m = datos.mov || {};
+    if (!idCliente(datos.cliente) || !idNota(m.id) || !["cargo", "abono"].includes(m.tipo)) return json({ error: "Datos inválidos." }, 400);
+    if (!entero(m.monto, 1, 5000000)) return json({ error: "Monto inválido." }, 400);
+    if (!fechaValida(m.fecha) || m.fecha > hoy) return json({ error: "Fecha inválida." }, 400);
+    const fiados = await leerFiados(store, amb);
+    const c = fiados[datos.cliente];
+    if (!c) return json({ error: "Esa clienta no existe." }, 404);
+    if (c.movimientos.length >= 500) return json({ error: "Esta cuenta tiene demasiados movimientos." }, 400);
+    if (!c.movimientos.some(x => x.id === m.id)) {
+      c.movimientos.push({ id: m.id, tipo: m.tipo, monto: m.monto, fecha: m.fecha, hora: ahoraChile().hora, detalle: texto(m.detalle, 80), dispositivo: disp });
+      await store.setJSON(`fiados/${amb}`, fiados);
+      await auditar(store, amb, "fiado_" + m.tipo, disp, `${c.id} ${m.monto}`);
+    }
+    await marcarCambio(); return json({ ok: true, clienta: resumenCuenta(c, hoy) });
+  }
+
+  if (datos.accion === "fiado_borrar_mov") {
+    if (!idCliente(datos.cliente) || typeof datos.mov !== "string" || !/^[a-z0-9]{2,24}$/.test(datos.mov)) return json({ error: "Datos inválidos." }, 400);
+    const fiados = await leerFiados(store, amb);
+    const c = fiados[datos.cliente];
+    const m = c && c.movimientos.find(x => x.id === datos.mov);
+    if (!m) return json({ error: "Ese movimiento no existe." }, 404);
+    if (m.venta) return json({ error: "Este cargo viene de una venta: para quitarlo, borra la venta en Inicio." }, 400);
+    c.movimientos = c.movimientos.filter(x => x.id !== datos.mov);
+    await store.setJSON(`papelera/${amb}/fiados/${Date.now()}-${c.id}`, { cliente: c.id, nombre: c.nombre, movimientos: [m], borrado_por: disp });
+    await store.setJSON(`fiados/${amb}`, fiados);
+    await auditar(store, amb, "fiado_borrar_mov", disp, `${c.id} ${m.tipo} ${m.monto}`);
+    await marcarCambio(); return json({ ok: true, clienta: resumenCuenta(c, hoy) });
+  }
+
+  if (datos.accion === "fiado_borrar_cliente") {
+    // Solo se quita una cuenta que ya no debe nada (queda respaldo en la papelera).
+    if (!idCliente(datos.cliente)) return json({ error: "Datos inválidos." }, 400);
+    const fiados = await leerFiados(store, amb);
+    const c = fiados[datos.cliente];
+    if (!c) return json({ error: "Esa clienta no existe." }, 404);
+    if (saldoCuenta(c) !== 0) return json({ error: "Solo se puede quitar una cuenta saldada (que no deba nada)." }, 400);
+    await store.setJSON(`papelera/${amb}/fiados/${Date.now()}-${c.id}`, { ...c, quitada_por: disp });
+    delete fiados[c.id];
+    await store.setJSON(`fiados/${amb}`, fiados);
+    await auditar(store, amb, "fiado_borrar_cliente", disp, c.id);
     await marcarCambio(); return json({ ok: true });
   }
 
