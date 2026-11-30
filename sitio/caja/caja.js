@@ -4,7 +4,7 @@
    No pide ni guarda nombres, teléfonos ni datos de clientas. */
 (() => {
   "use strict";
-  const VERSION = "Versión 3 · noviembre 2026";
+  const VERSION = "Versión 3.1 · noviembre 2026";
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -16,7 +16,7 @@
   const leerLocal = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } };
   const vibrar = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
   const NOMBRES = { tienda: "Tienda", whatsapp: "WhatsApp", pagina: "Página web", instagram: "Instagram", facebook: "Facebook", otro: "Otro", efectivo: "Efectivo", debito: "Débito", credito: "Crédito", transferencia: "Transferencia", ninguno: "Sin descuento", bienvenida: "Bienvenida" };
-  const TITULOS = { inicio: "Inicio", vender: "Nueva venta", inventario: "Inventario", resumen: "Resumen", mas: "Más", precios: "Precios" };
+  const TITULOS = { inicio: "Inicio", vender: "Nueva venta", inventario: "Inventario", resumen: "Resumen", mas: "Más", precios: "Precios", notas: "Notas" };
 
   // ---------- Fechas de Chile ----------
   function hoyChile() {
@@ -112,11 +112,15 @@
 
   // ---------- Ventas pendientes (sin conexión) ----------
   let cola = leerLocal("angie-caja-cola", []);
+  let colaNotas = leerLocal("angie-caja-cola-notas", []);
+  let notas = leerLocal("angie-caja-notas", []);
   function estadoConexion() {
     const sin = !navigator.onLine;
-    $("#estado-conexion").innerHTML = `<span class="punto${sin ? " sin" : ""}"></span>${sin ? "Sin internet" : cola.length ? `${cola.length} por enviar` : "En línea"}`;
+    const n = cola.length + colaNotas.length;
+    $("#estado-conexion").innerHTML = `<span class="punto${sin ? " sin" : ""}"></span>${sin ? "Sin internet" : n ? `${n} por enviar` : "En línea"}`;
   }
   async function enviarCola() {
+    if (colaNotas.length && navigator.onLine) await enviarColaNotas();
     if (!cola.length || !navigator.onLine) { estadoConexion(); return; }
     const quedan = [];
     for (const v of cola) {
@@ -137,17 +141,18 @@
   function ir(vista, opciones = {}) {
     const repetida = vista === vistaActual;
     vistaActual = vista;
-    const tab = vista === "precios" ? "mas" : vista;
+    const tab = vista === "precios" || vista === "notas" ? "mas" : vista;
     $$(".tabbar button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false"));
     $$("[data-vista]").forEach(s => { s.hidden = s.dataset.vista !== vista; });
     $("#total-fijo").hidden = vista !== "vender";
     $("#titulo-seccion").textContent = TITULOS[vista];
-    $("#sub-seccion").textContent = vista === "precios" ? "Más · Angie's Secret" : "Angie's Secret";
+    $("#sub-seccion").textContent = vista === "precios" || vista === "notas" ? "Más · Angie's Secret" : "Angie's Secret";
     if (!repetida || opciones.recargar !== false) window.scrollTo({ top: 0, behavior: repetida ? "smooth" : "auto" });
     if (vista === "inicio") cargarInicio();
     if (vista === "inventario") { if (opciones.filtro) elegirChip("#filtro-inv", opciones.filtro); cargarInventario(); }
     if (vista === "resumen") cargarResumen();
     if (vista === "precios") cargarPrecios();
+    if (vista === "notas") { if (opciones.filtro) elegirChip("#filtro-notas", opciones.filtro); cargarNotas(); }
     if (vista === "vender" && !lineas.length) setTimeout(() => $("#buscar").focus(), 150);
   }
   $$(".tabbar button").forEach(b => b.addEventListener("click", () => { vibrar(8); ir(b.dataset.tab); }));
@@ -270,6 +275,12 @@
     const a = [];
     const ico = n => `<svg class="ico"><use href="#i-${n}"/></svg>`;
     const fl = `<svg class="ico flecha"><use href="#i-flecha"/></svg>`;
+    const hoyF = hoyChile().fecha;
+    const vencen = notas.filter(n => !n.hecha && n.aviso && n.aviso <= hoyF).sort((x, y) => x.aviso.localeCompare(y.aviso));
+    vencen.slice(0, 3).forEach(n => a.push(`<button type="button" class="alerta mal" data-nota="${esc(n.id)}">${ico("campana")}<span><b>${n.aviso < hoyF ? "Atrasado" : "Hoy"}: ${esc(resumenNota(n, 60))}</b>Toca para verlo o marcarlo como hecho.</span>${fl}</button>`));
+    if (vencen.length > 3) a.push(`<button type="button" class="alerta mal" data-ir="notas" data-filtro="recordar">${ico("campana")}<span><b>${vencen.length - 3} recordatorios más para hoy</b>Ver todos.</span>${fl}</button>`);
+    const compras = notas.filter(n => !n.hecha && (n.tipo === "comprar" || n.tipo === "falta")).length;
+    if (compras) a.push(`<button type="button" class="alerta oro" data-ir="notas" data-filtro="compras">${ico("carro")}<span><b>${compras} cosa${compras > 1 ? "s" : ""} en la lista de compras</b>Ideas de compra y productos que faltan.</span>${fl}</button>`);
     if (cola.length) a.push(`<button type="button" class="alerta oro" data-accion="enviar">${ico("descargar")}<span><b>${cola.length} venta${cola.length > 1 ? "s" : ""} en el celular sin enviar</b>Toca para enviarlas ahora.</span>${fl}</button>`);
     const r = inv.resumen;
     if (r && r.negativos) a.push(`<button type="button" class="alerta mal" data-ir="inventario" data-filtro="reponer">${ico("contar")}<span><b>${r.negativos} prenda${r.negativos > 1 ? "s" : ""} con stock negativo</b>Se vendió más de lo registrado: conviene contar.</span>${fl}</button>`);
@@ -283,6 +294,7 @@
     $("#burbuja-inv").hidden = !bajo; $("#burbuja-inv").textContent = bajo;
   }
   $("#alertas").addEventListener("click", e => {
+    const nn = e.target.closest("[data-nota]"); if (nn) { const n = notas.find(x => x.id === nn.dataset.nota); if (n) hojaNota(n); return; }
     const b = e.target.closest("[data-accion]"); if (!b) return;
     if (b.dataset.accion === "enviar") enviarCola();
     if (b.dataset.accion === "instalar") instalar();
@@ -364,7 +376,7 @@
           ${l.producto ? `<b>${esc(l.descripcion)}</b>` : `<input class="descripcion" type="text" maxlength="80" value="${esc(l.descripcion)}" placeholder="¿Qué prenda? Ej: pantalón leopardo" aria-label="Prenda">`}
           <button type="button" class="quitar" aria-label="Quitar ${esc(l.descripcion || "prenda")}"><svg class="ico"><use href="#i-cerrar"/></svg></button>
         </div>
-        ${l.tallas.length ? chipsTalla(l) : `<input class="talla talla-libre" type="text" maxlength="12" value="${esc(l.talla)}" placeholder="Talla (opcional)" aria-label="Talla">`}
+        ${l.tallas.length ? chipsTalla(l) : `<input class="talla talla-libre" type="text" maxlength="16" value="${esc(l.talla)}" placeholder="Talla (opcional)" aria-label="Talla">`}
         <div class="linea-fila">
           <div class="linea-precio"><input class="precio" type="number" inputmode="numeric" min="0" step="1" value="${l.precio || ""}" placeholder="Precio" aria-label="Precio por unidad con IVA"></div>
           <div class="paso"><button type="button" data-paso="-1" aria-label="Una menos">−</button><b>${l.cantidad}</b><button type="button" data-paso="1" aria-label="Una más">+</button></div>
@@ -525,7 +537,7 @@
       const tallas = p.tallas && p.tallas.length ? p.tallas : null;
       return `<div class="elegida"><b>${esc(p.n)}</b>${pre ? "" : `<button type="button" class="enlace" id="ent-cambiar">Cambiar</button>`}</div>
         ${tallas ? `<span class="etiqueta">¿Cuántas llegaron de cada talla?</span><div class="por-talla">${tallas.map(t => { const f = invMapa[claveInv(p.id, p.n, t)]; return `<div class="contador"><span><b>${esc(t)}</b>${f ? ` <small class="ayuda">hay ${f.stock}</small>` : ""}</span>${paso("t-" + slug(t), 0)}</div>`; }).join("")}</div>`
-          : `<div class="dos"><div class="campo"><label for="ent-talla">Talla</label><input id="ent-talla" type="text" maxlength="12" value="${esc(p.talla || "")}" placeholder="Opcional"${p.talla !== undefined && pre ? " readonly" : ""}></div><div class="campo"><label>Cantidad</label>${paso("cantidad", 1, 1)}</div></div>`}
+          : `<div class="dos"><div class="campo"><label for="ent-talla">Talla</label><input id="ent-talla" type="text" maxlength="16" value="${esc(p.talla || "")}" placeholder="Opcional"${p.talla !== undefined && pre ? " readonly" : ""}></div><div class="campo"><label>Cantidad</label>${paso("cantidad", 1, 1)}</div></div>`}
         <div class="dos"><div class="campo"><label for="ent-costo">Costo por unidad ($)</label><input id="ent-costo" type="number" inputmode="numeric" min="0" step="1" placeholder="Lo que se pagó, con IVA"></div><div class="campo"><label>Avisar cuando queden</label>${paso("minimo", (pre && pre.minimo) || 1)}</div></div>
         <div class="campo"><label for="ent-prov">Proveedor (opcional)</label><input id="ent-prov" type="text" maxlength="40" placeholder="Ej: mayorista Patronato"></div>
         <button type="button" class="boton boton-principal" id="ent-guardar">Sumar al inventario</button>
@@ -586,7 +598,8 @@
       ${x.precio && x.costo ? `<p class="ayuda">Margen: ${x.margen_pct}% (${pesos(x.precio - x.costo)} por unidad). ${x.margen_pct < 25 ? "Ojo: con el descuento de bienvenida queda muy poco." : ""}</p>` : ""}
       <div class="campo"><label for="aj-nota">Motivo si no calza (opcional)</label><input id="aj-nota" type="text" maxlength="100" placeholder="Ej: falla de fábrica, se usó de muestra"></div>
       <button type="button" class="boton boton-principal" id="aj-guardar">Guardar</button>
-      <div class="fila-botones"><button type="button" class="boton boton-suave" id="aj-mas">Llegó más</button><button type="button" class="boton boton-peligro" id="aj-quitar">Quitar</button></div>`;
+      <div class="fila-botones"><button type="button" class="boton boton-suave" id="aj-mas">Llegó más</button><button type="button" class="boton boton-suave" id="aj-falta">Anotar que falta</button></div>
+      <button type="button" class="boton boton-peligro ancho" id="aj-quitar">Quitar del inventario</button>`;
     abrirHoja("Contar y corregir", html, c => {
       manejarPasos(c);
       c.onclick = async e => {
@@ -596,6 +609,7 @@
           setTimeout(() => hojaEntrada(cat ? { ...cat, tallas: x.talla && cat.tallas.includes(x.talla) ? [x.talla] : cat.tallas, minimo: x.minimo } : { id: null, n: x.descripcion, tallas: [], talla: x.talla, minimo: x.minimo }), 230);
           return;
         }
+        if (e.target.closest("#aj-falta")) { cerrarHoja(); setTimeout(() => hojaNota({ tipo: "falta", prenda: { producto: x.producto, descripcion: x.descripcion, talla: x.talla }, cantidad: Math.max(1, (x.minimo || 1) * 2 - Math.max(0, x.stock)) }), 230); return; }
         if (e.target.closest("#aj-quitar")) {
           const b = e.target.closest("#aj-quitar");
           if (b.dataset.seguro !== "1") { b.dataset.seguro = "1"; b.textContent = "¿Seguro? Toca otra vez"; vibrar(15); return; }
@@ -751,6 +765,194 @@
     descargar(`precios_${hoyChile().fecha}.csv`, [["producto_id", "nombre", "precio_con_iva", "fecha"], ...productos.filter(p => precios[p.id]).map(p => [p.id, p.n, precios[p.id].precio, precios[p.id].fecha])]);
   });
 
+  // ================= NOTAS =================
+  // Recordatorios (con día de aviso), ideas de compra, productos que faltan y notas libres. Las ve toda la familia.
+  const TIPO_NOTA = { recordar: { n: "Recordar", ico: "campana" }, comprar: { n: "Idea de compra", ico: "carro" }, falta: { n: "Falta producto", ico: "alerta" }, nota: { n: "Nota", ico: "nota" } };
+  const nuevaId = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : Math.random().toString(36).slice(2) + Date.now().toString(36)).slice(0, 20).toLowerCase();
+  const resumenNota = (n, max = 80) => { const p = n.prenda ? `${n.prenda.descripcion}${n.prenda.talla ? " " + n.prenda.talla : ""}${n.cantidad ? " ×" + n.cantidad : ""}` : ""; const t = [p, n.texto].filter(Boolean).join(" · ").replace(/\s+/g, " "); return t.length > max ? t.slice(0, max - 1) + "…" : t; };
+  const filtroNotas = chips("#filtro-notas", () => pintarNotas());
+  function guardarNotasLocal() { guardarLocal("angie-caja-notas", notas); pintarBurbujaNotas(); }
+  function pintarBurbujaNotas() {
+    const hoyF = hoyChile().fecha;
+    const urgentes = notas.filter(n => !n.hecha && n.aviso && n.aviso <= hoyF).length;
+    const pend = notas.filter(n => !n.hecha).length;
+    $("#burbuja-notas").hidden = !urgentes && !pend; $("#burbuja-notas").textContent = urgentes || pend;
+    $("#burbuja-notas").style.background = urgentes ? "" : "var(--noche-3)";
+    $("#menu-notas").textContent = pend ? `${pend} pendiente${pend > 1 ? "s" : ""}${urgentes ? ` · ${urgentes} para hoy` : ""}` : "Recordatorios, ideas de compra y lo que falta";
+  }
+  async function traerNotas() {
+    const d = await api("GET", { accion: "notas" });
+    // Las que están en la cola del celular mandan sobre las del servidor.
+    const locales = Object.fromEntries(colaNotas.filter(o => o.nota).map(o => [o.nota.id, o.nota]));
+    const borradas = new Set(colaNotas.filter(o => o.borrar).map(o => o.borrar));
+    notas = d.notas.filter(n => !borradas.has(n.id)).map(n => locales[n.id] || n);
+    for (const id in locales) if (!notas.some(n => n.id === id)) notas.push(locales[id]);
+    guardarNotasLocal();
+  }
+  async function cargarNotas() {
+    pintarNotas();
+    try { await traerNotas(); pintarNotas(); } catch (e) { if (e instanceof ErrorClave) return pedirClave(e.message); }
+  }
+  function ordenNotas(a, b) {
+    if (a.hecha !== b.hecha) return a.hecha ? 1 : -1;
+    if (a.fijada !== b.fijada) return a.fijada ? -1 : 1;
+    if (!a.hecha && (a.aviso || b.aviso)) return (a.aviso || "9999").localeCompare(b.aviso || "9999");
+    return (b.hecha ? (b.hecha_el || "").localeCompare(a.hecha_el || "") : 0) || (b.actualizada || "").localeCompare(a.actualizada || "");
+  }
+  function pintarNotas() {
+    const hoyF = hoyChile().fecha;
+    const pend = notas.filter(n => !n.hecha);
+    $("#cifras-notas").innerHTML = cifra(pend.length, "pendientes", "destacada") + cifra(pend.filter(n => n.aviso && n.aviso <= hoyF).length, "para hoy o atrasadas", "", 1) + cifra(pend.filter(n => n.tipo === "comprar" || n.tipo === "falta").length, "en la lista de compras", "", 2);
+    const f = filtroNotas(), q = norm($("#buscar-nota").value);
+    const lista = notas.filter(n => (f === "hechas" ? n.hecha : !n.hecha) && (f === "pendientes" || f === "hechas" || (f === "compras" ? n.tipo === "comprar" || n.tipo === "falta" : n.tipo === f))
+      && (!q || q.split(" ").every(w => norm(resumenNota(n, 999)).includes(w)))).sort(ordenNotas);
+    $("#acciones-compras").hidden = !(f === "compras" && lista.length);
+    $("#lista-notas").innerHTML = lista.map((n, i) => {
+      const meta = [`<span class="etq ${n.tipo === "recordar" ? "rosa" : n.tipo === "comprar" ? "verde" : n.tipo === "falta" ? "oro" : "azul"}">${TIPO_NOTA[n.tipo].n}</span>`];
+      if (n.prenda) meta.push(`<span class="etq">${esc(n.prenda.descripcion)}${n.prenda.talla ? " · " + esc(n.prenda.talla) : ""}</span>`);
+      if (n.cantidad) meta.push(`<span class="etq azul">${n.cantidad} u.</span>`);
+      if (n.aviso) meta.push(`<span class="etq ${!n.hecha && n.aviso < hoyF ? "rojo" : !n.hecha && n.aviso === hoyF ? "rosa" : ""}">${n.aviso === hoyF ? "hoy" : n.aviso < hoyF && !n.hecha ? "atrasado · " + esc(fechaCorta(n.aviso)) : esc(fechaCorta(n.aviso))}</span>`);
+      if (n.hecha && n.hecha_el) meta.push(`<span class="etq">hecha el ${esc(fechaCorta(n.hecha_el))}</span>`);
+      if (colaNotas.some(o => o.nota && o.nota.id === n.id)) meta.push(`<span class="etq oro">por enviar</span>`);
+      return `<div class="nota t-${n.tipo}${n.hecha ? " hecha" : ""}" data-id="${esc(n.id)}" style="animation-delay:${Math.min(i, 12) * 25}ms">
+        <button type="button" class="marcar" aria-label="${n.hecha ? "Marcar como pendiente" : "Marcar como hecha"}"><svg class="ico" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></button>
+        <button type="button" class="nota-cuerpo">${n.texto ? `<span class="nota-texto">${esc(n.texto)}</span>` : ""}<span class="meta">${meta.join("")}</span></button>
+        ${n.fijada ? `<svg class="ico fijada"><use href="#i-chincheta"/></svg>` : ""}
+      </div>`;
+    }).join("") || `<div class="vacio"><img src="/caja/monograma.svg" alt="" width="56" height="56"><p>${f === "hechas" ? "Todavía no hay notas hechas." : notas.length ? "Nada pendiente aquí." : "Anota lo que no quieras olvidar: un recordatorio, una idea de compra o una prenda que falta."}</p>${f === "hechas" ? "" : `<button type="button" class="boton boton-principal" id="primera-nota">Nueva nota</button>`}</div>`;
+  }
+  $("#buscar-nota").addEventListener("input", pintarNotas);
+  $("#lista-notas").addEventListener("click", e => {
+    if (e.target.closest("#primera-nota")) { hojaNota({ tipo: filtroNotas() === "recordar" ? "recordar" : filtroNotas() === "compras" ? "comprar" : "nota" }); return; }
+    const caja = e.target.closest(".nota"); if (!caja) return;
+    const n = notas.find(x => x.id === caja.dataset.id); if (!n) return;
+    if (e.target.closest(".marcar")) {
+      vibrar(n.hecha ? 8 : [10, 30, 10]);
+      caja.classList.toggle("hecha");
+      setTimeout(() => guardarNota({ ...n, hecha: !n.hecha }, n.hecha ? "Volvió a pendientes." : "¡Hecho!"), 260);
+      return;
+    }
+    hojaNota(n);
+  });
+  $("#nueva-nota").addEventListener("click", () => { const f = filtroNotas(); hojaNota({ tipo: f === "recordar" ? "recordar" : f === "compras" ? "comprar" : "nota" }); });
+
+  async function guardarNota(n, mensaje) {
+    const previa = notas.find(x => x.id === n.id);
+    n.actualizada = new Date().toISOString();
+    if (n.hecha && !n.hecha_el) n.hecha_el = hoyChile().fecha;
+    if (!n.hecha) n.hecha_el = null;
+    notas = notas.filter(x => x.id !== n.id).concat(n); guardarNotasLocal();
+    if (vistaActual === "notas") pintarNotas(); else if (vistaActual === "inicio") pintarAlertas();
+    try {
+      const r = await api("POST", null, { accion: "nota", nota: n });
+      notas = notas.filter(x => x.id !== n.id).concat(r.nota); guardarNotasLocal();
+      if (mensaje) aviso(mensaje, 1800);
+    } catch (e) {
+      if (e instanceof ErrorClave) return pedirClave(e.message);
+      if (e.servidor) { notas = notas.filter(x => x.id !== n.id).concat(previa ? [previa] : []); guardarNotasLocal(); aviso("No se guardó la nota: " + e.message, 5000); }
+      else { colaNotas = colaNotas.filter(o => !(o.nota && o.nota.id === n.id)).concat({ nota: n }); guardarLocal("angie-caja-cola-notas", colaNotas); estadoConexion(); aviso("Sin internet: la nota quedó en el celular y se enviará sola.", 3500); }
+    }
+    if (vistaActual === "notas") pintarNotas(); else if (vistaActual === "inicio") pintarAlertas();
+  }
+  async function enviarColaNotas() {
+    const quedan = [];
+    for (const o of colaNotas) {
+      try { await api("POST", null, o.nota ? { accion: "nota", nota: o.nota } : { accion: "borrar_nota", id: o.borrar }); }
+      catch (e) { if (e instanceof ErrorClave) { quedan.push(o); pedirClave(e.message); } else if (!e.servidor) quedan.push(o); }
+    }
+    colaNotas = quedan; guardarLocal("angie-caja-cola-notas", colaNotas); estadoConexion();
+  }
+
+  function hojaNota(base) {
+    const nueva = !base.id;
+    const n = { id: base.id || nuevaId(), tipo: base.tipo || "nota", texto: base.texto || "", prenda: base.prenda || null, cantidad: base.cantidad || null, aviso: base.aviso || "", hecha: !!base.hecha, fijada: !!base.fijada, hecha_el: base.hecha_el || null, creada: base.creada };
+    const conPrenda = () => n.tipo === "comprar" || n.tipo === "falta";
+    const hoyF = hoyChile().fecha;
+    const html = () => `
+      <div class="tipos" role="radiogroup" aria-label="Tipo de nota">${Object.entries(TIPO_NOTA).map(([k, v]) => `<button type="button" data-tipo="${k}" aria-pressed="${k === n.tipo}"><svg class="ico"><use href="#i-${v.ico}"/></svg>${v.n}</button>`).join("")}</div>
+      <textarea id="nota-texto" maxlength="400" placeholder="${n.tipo === "recordar" ? "Ej: pagar al proveedor, llamar por el pedido de pijamas" : n.tipo === "comprar" ? "Ej: traer más pijamas de polar talla 60, las piden mucho" : n.tipo === "falta" ? "Ej: se acabó, la pidieron 3 clientas esta semana" : "Escribe lo que quieras recordar"}" aria-label="Texto de la nota">${esc(n.texto)}</textarea>
+      <div class="contador-txt" id="nota-cuenta">${n.texto.length}/400</div>
+      <div id="nota-prenda" ${conPrenda() ? "" : "hidden"}>
+        ${n.prenda ? `<div class="elegida"><b>${esc(n.prenda.descripcion)}</b><button type="button" class="enlace" id="nota-quitar-prenda">Quitar</button></div>`
+          : `<div class="campo"><label for="nota-buscar">Prenda (opcional)</label><div class="buscador"><svg class="ico"><use href="#i-buscar"/></svg><input id="nota-buscar" type="search" placeholder="Buscar en el catálogo" autocomplete="off"></div><ul class="resultados" id="nota-res"></ul></div>`}
+        <div class="dos"><div class="campo"><label for="nota-talla">Talla</label>${n.prenda && n.prenda.producto && porId[n.prenda.producto] && porId[n.prenda.producto].tallas.length
+          ? `<select id="nota-talla"><option value="">Todas / no sé</option>${porId[n.prenda.producto].tallas.map(t => `<option${n.prenda.talla === t ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`
+          : `<input id="nota-talla" type="text" maxlength="16" value="${esc(n.prenda ? n.prenda.talla : "")}" placeholder="Opcional">`}</div>
+        <div class="campo"><label>Cantidad</label>${paso("cantidad", n.cantidad || 0)}</div></div>
+      </div>
+      <div class="campo"><label for="nota-aviso">${n.tipo === "recordar" ? "Avisarme el día" : "Avisarme el día (opcional)"}</label><input id="nota-aviso" type="date" value="${esc(n.aviso)}" min="${nueva ? hoyF : ""}"></div>
+      <div class="interruptores"><label class="interruptor"><input type="checkbox" id="nota-fijada"${n.fijada ? " checked" : ""}><span></span>Fijar arriba</label>${nueva ? "" : `<label class="interruptor"><input type="checkbox" id="nota-hecha"${n.hecha ? " checked" : ""}><span></span>Hecha</label>`}</div>
+      <button type="button" class="boton boton-principal" id="nota-guardar">${nueva ? "Guardar nota" : "Guardar cambios"}</button>
+      ${nueva ? "" : `<button type="button" class="boton boton-peligro ancho" id="nota-borrar">Borrar nota</button>`}
+      <p class="ayuda">No escribas teléfonos, correos ni RUT: se borran solos para cuidar los datos.</p>`;
+    // Guarda lo escrito antes de redibujar (al cambiar el tipo o la prenda).
+    const leer = c => {
+      const tx = c.querySelector("#nota-texto"); if (tx) n.texto = tx.value;
+      const av = c.querySelector("#nota-aviso"); if (av) n.aviso = av.value;
+      const fj = c.querySelector("#nota-fijada"); if (fj) n.fijada = fj.checked;
+      const he = c.querySelector("#nota-hecha"); if (he) n.hecha = he.checked;
+      const ta = c.querySelector("#nota-talla"); if (ta && n.prenda) n.prenda.talla = ta.value.trim();
+      const ca = c.querySelector('.paso[data-campo="cantidad"] input'); if (ca) n.cantidad = Math.max(0, Math.round(+ca.value || 0)) || null;
+    };
+    const redibujar = c => { leer(c); c.innerHTML = html(); };
+    abrirHoja(nueva ? "Nueva nota" : "Nota", html(), c => {
+      manejarPasos(c);
+      let res = [];
+      c.onclick = async e => {
+        const t = e.target.closest("[data-tipo]");
+        if (t) { leer(c); n.tipo = t.dataset.tipo; vibrar(6); c.innerHTML = html(); return; }
+        if (e.target.closest("#nota-quitar-prenda")) { leer(c); n.prenda = null; c.innerHTML = html(); return; }
+        const r = e.target.closest("#nota-res button");
+        if (r) { leer(c); const p = r.dataset.libre ? { id: null, n: r.dataset.libre } : res[+r.dataset.i]; n.prenda = { producto: p.id || null, descripcion: p.n, talla: "" }; if (!n.cantidad) n.cantidad = 1; vibrar(8); c.innerHTML = html(); return; }
+        if (e.target.closest("#nota-guardar")) {
+          leer(c);
+          n.texto = n.texto.trim();
+          if (!conPrenda()) { n.prenda = null; n.cantidad = null; }
+          if (!n.texto && !n.prenda) { aviso("Escribe algo en la nota."); c.querySelector("#nota-texto").focus(); return; }
+          if (n.tipo === "recordar" && !n.aviso) { aviso("Elige el día para avisarte."); c.querySelector("#nota-aviso").focus(); return; }
+          cerrarHoja(); vibrar([12, 40, 12]);
+          await guardarNota({ ...n, aviso: n.aviso || null }, nueva ? "Nota guardada." : "Cambios guardados.");
+          return;
+        }
+        if (e.target.closest("#nota-borrar")) {
+          const b = e.target.closest("#nota-borrar");
+          if (b.dataset.seguro !== "1") { b.dataset.seguro = "1"; b.textContent = "¿Seguro? Toca otra vez"; vibrar(15); return; }
+          cerrarHoja();
+          notas = notas.filter(x => x.id !== n.id); guardarNotasLocal(); if (vistaActual === "notas") pintarNotas(); else pintarAlertas();
+          try { await api("POST", null, { accion: "borrar_nota", id: n.id }); aviso("Nota borrada (queda respaldo)."); }
+          catch (err) { if (err instanceof ErrorClave) return pedirClave(err.message); if (!err.servidor) { colaNotas = colaNotas.filter(o => !(o.nota && o.nota.id === n.id)).concat({ borrar: n.id }); guardarLocal("angie-caja-cola-notas", colaNotas); estadoConexion(); } }
+        }
+      };
+      c.oninput = e => {
+        if (e.target.id === "nota-texto") c.querySelector("#nota-cuenta").textContent = `${e.target.value.length}/400`;
+        if (e.target.id !== "nota-buscar") return;
+        const q = e.target.value; res = buscarCatalogo(q, 5);
+        c.querySelector("#nota-res").innerHTML = res.map((p, i) => `<li><button type="button" data-i="${i}"><span>${esc(p.n)}<small>${esc(p.extra)}</small></span><i class="mas">+</i></button></li>`).join("")
+          + (q.trim().length > 1 ? `<li><button type="button" data-libre="${esc(q.trim().slice(0, 80))}"><span>Anotar "${esc(q.trim())}"<small>Prenda escrita a mano</small></span><i class="mas">+</i></button></li>` : "");
+      };
+      if (nueva && !base.prenda) setTimeout(() => { const x = c.querySelector("#nota-texto"); if (x) x.focus(); }, 320);
+      void redibujar;
+    });
+  }
+
+  // Lista de compras: se envía por WhatsApp u otra app, o se copia.
+  function textoCompras() {
+    const l = notas.filter(n => !n.hecha && (n.tipo === "comprar" || n.tipo === "falta")).sort(ordenNotas);
+    return `Lista de compras Angie's Secret (${fechaCorta(hoyChile().fecha)})\n` + l.map(n => `- ${n.prenda ? n.prenda.descripcion + (n.prenda.talla ? " talla " + n.prenda.talla : "") + (n.cantidad ? ": " + n.cantidad + " u." : "") : ""}${n.prenda && n.texto ? " · " : ""}${n.texto.replace(/\s+/g, " ")}`).join("\n");
+  }
+  $("#compartir-compras").addEventListener("click", async () => {
+    const t = textoCompras();
+    try {
+      if (navigator.share) { await navigator.share({ text: t }); return; }
+      await navigator.clipboard.writeText(t); aviso("Lista copiada: pégala en WhatsApp.");
+    } catch (e) { if (e && e.name !== "AbortError") aviso("No se pudo compartir; usa el botón Excel."); }
+  });
+  $("#exportar-notas").addEventListener("click", () => {
+    if (!notas.length) { aviso("No hay notas."); return; }
+    descargar(`notas_${hoyChile().fecha}.csv`, [["tipo", "texto", "prenda", "producto_id", "talla", "cantidad", "avisar_el", "estado", "hecha_el", "creada"],
+      ...notas.slice().sort(ordenNotas).map(n => [TIPO_NOTA[n.tipo].n, n.texto, n.prenda ? n.prenda.descripcion : "", n.prenda ? n.prenda.producto || "" : "", n.prenda ? n.prenda.talla : "", n.cantidad || "", n.aviso || "", n.hecha ? "hecha" : "pendiente", n.hecha_el || "", (n.creada || "").slice(0, 10)])]);
+  });
+
   // ================= MÁS =================
   window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); promptInstalar = e; $("#instalar").hidden = false; if (vistaActual === "inicio") pintarAlertas(); });
   window.addEventListener("appinstalled", () => { promptInstalar = null; $("#instalar").hidden = true; pintarAlertas(); aviso("¡Listo! La app quedó instalada con el ícono AS."); });
@@ -777,8 +979,8 @@
       <li>Si se pierde un celular: cambien la clave CLAVE_CAJA en Netlify y todas las sesiones dejan de servir.</li>
     </ol>`));
   $("#salir").addEventListener("click", () => {
-    try { ["angie-caja-sesion", "angie-caja-precios", "angie-caja-inv"].forEach(k => localStorage.removeItem(k)); } catch (e) {}
-    sesion = ""; inv = { filas: [], resumen: null }; indexarInv(); pedirClave("Sesión cerrada en este celular.");
+    try { ["angie-caja-sesion", "angie-caja-precios", "angie-caja-inv", "angie-caja-notas"].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+    sesion = ""; notas = []; inv = { filas: [], resumen: null }; indexarInv(); pedirClave("Sesión cerrada en este celular.");
   });
   $("#version").textContent = VERSION;
 
@@ -786,7 +988,8 @@
   function arrancar() {
     $("#pantalla-clave").hidden = true; $("#app").hidden = false;
     ir("inicio"); enviarCola();
-    if (navigator.onLine) { cargarPrecios().then(() => { if (vistaActual === "inicio") pintarAlertas(); }); }
+    if (navigator.onLine) { cargarPrecios().then(() => { if (vistaActual === "inicio") pintarAlertas(); }); traerNotas().then(() => { if (vistaActual === "inicio") pintarAlertas(); }).catch(() => {}); }
+    pintarBurbujaNotas();
     pintarLineas();
   }
   $("#form-clave").addEventListener("submit", async e => {

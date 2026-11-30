@@ -37,6 +37,12 @@
   <symbol id="i-buscar" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8"/></symbol>
   <symbol id="i-cerrar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-flecha" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-nota" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM15 3v4h4M8.5 11h7M8.5 15h7M8.5 19h4"/></symbol>
+  <symbol id="i-campana" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></symbol>
+  <symbol id="i-carro" viewBox="0 0 24 24"><path d="M3 4h2l2.4 11h10.2L20 7H6.2M9 20h.01M17 20h.01"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-chincheta" viewBox="0 0 24 24"><path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8"/></symbol>
+  <symbol id="i-compartir" viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 13v7h14v-7"/></symbol>
 </svg>
 
 <!-- ENTRADA -->
@@ -80,7 +86,7 @@
       <div class="acciones">
         <button type="button" class="accion" data-ir="vender"><span class="accion-ico a1"><svg class="ico"><use href="#i-caja"/></svg></span>Nueva venta</button>
         <button type="button" class="accion" data-abrir="entrada"><span class="accion-ico a2"><svg class="ico"><use href="#i-inventario"/></svg></span>Llegó mercadería</button>
-        <button type="button" class="accion" data-ir="inventario" data-filtro="reponer"><span class="accion-ico a3"><svg class="ico"><use href="#i-contar"/></svg></span>Reponer</button>
+        <button type="button" class="accion" data-ir="notas"><span class="accion-ico a3"><svg class="ico"><use href="#i-nota"/></svg><i class="burbuja burbuja-accion" id="burbuja-notas" hidden></i></span>Notas</button>
         <button type="button" class="accion" data-ir-cierre><span class="accion-ico a4"><svg class="ico"><use href="#i-cierre"/></svg></span>Cierre del día</button>
       </div>
 
@@ -196,12 +202,36 @@
     <section class="vista" data-vista="mas" hidden>
       <div class="menu">
         <button type="button" class="menu-fila" id="instalar" hidden><span class="accion-ico a1"><svg class="ico"><use href="#i-instalar"/></svg></span><span>Instalar la app en este celular<small>Queda con su ícono, como cualquier app</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <button type="button" class="menu-fila" data-ir="notas"><span class="accion-ico a3"><svg class="ico"><use href="#i-nota"/></svg></span><span>Notas y lista de compras<small id="menu-notas">Recordatorios, ideas de compra y lo que falta</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" data-ir="precios"><span class="accion-ico a2"><svg class="ico"><use href="#i-precio"/></svg></span><span>Precios<small id="menu-precios">Precio de venta de cada prenda</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" id="ver-instalar"><span class="accion-ico a3"><svg class="ico"><use href="#i-instalar"/></svg></span><span>Cómo instalarla a mano<small>Android e iPhone</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" id="ver-seguridad"><span class="accion-ico a4"><svg class="ico"><use href="#i-candado"/></svg></span><span>Seguridad y privacidad<small>Cómo se protegen los datos</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" id="salir"><span class="accion-ico a5"><svg class="ico"><use href="#i-salir"/></svg></span><span>Cerrar sesión en este celular<small>Después pide la clave otra vez</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
       </div>
       <p class="pie">Solo para la familia · No guarda nombres ni teléfonos de clientas · <span id="version"></span></p>
+    </section>
+
+    <!-- NOTAS -->
+    <section class="vista" data-vista="notas" hidden>
+      <div class="cifras cifras-3" id="cifras-notas"></div>
+      <div class="buscador">
+        <svg class="ico"><use href="#i-buscar"/></svg>
+        <input id="buscar-nota" type="search" placeholder="Buscar en las notas" autocomplete="off" aria-label="Buscar en las notas">
+      </div>
+      <div class="chips desliza" id="filtro-notas" role="radiogroup" aria-label="Filtrar notas">
+        <button type="button" data-valor="pendientes" aria-pressed="true">Pendientes</button>
+        <button type="button" data-valor="compras" aria-pressed="false">Lista de compras</button>
+        <button type="button" data-valor="recordar" aria-pressed="false">Recordar</button>
+        <button type="button" data-valor="nota" aria-pressed="false">Notas</button>
+        <button type="button" data-valor="hechas" aria-pressed="false">Hechas</button>
+      </div>
+      <div id="lista-notas"></div>
+      <div class="fila-botones" id="acciones-compras" hidden>
+        <button type="button" class="boton boton-suave" id="compartir-compras"><svg class="ico"><use href="#i-compartir"/></svg> Enviar lista</button>
+        <button type="button" class="boton boton-suave" id="exportar-notas"><svg class="ico"><use href="#i-descargar"/></svg> Excel</button>
+      </div>
+      <p class="pie">Las notas las ve toda la familia en sus celulares. No se guardan teléfonos, correos, enlaces ni RUT.</p>
+      <button type="button" class="fab" id="nueva-nota" aria-label="Nueva nota"><svg class="ico"><use href="#i-caja"/></svg></button>
     </section>
 
     <!-- PRECIOS (dentro de Más) -->

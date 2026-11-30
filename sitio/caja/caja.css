@@ -55,6 +55,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-v
 main { max-width: 640px; margin: 0 auto; padding: 12px 14px calc(var(--tab) + 24px + var(--abajo)); }
 .vista { animation: entrar .28s var(--rapido); }
 .vista[data-vista="vender"] { padding-bottom: 76px; }
+.vista[data-vista="notas"], .vista[data-vista="inventario"] { padding-bottom: 72px; }
 @keyframes entrar { from { opacity: 0; transform: translateY(8px); } }
 .bloque { background: var(--blanco); border-radius: var(--radio); padding: 12px; margin-bottom: 12px; box-shadow: var(--sombra); }
 .etiqueta { display: block; font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); margin: 10px 0 6px; }
@@ -332,6 +333,31 @@ details[open] > summary::after { transform: rotate(90deg); }
 
 .esqueleto { height: 56px; border-radius: 14px; margin-bottom: 8px; background: linear-gradient(90deg, #EEE8EB 25%, #F7F2F4 50%, #EEE8EB 75%); background-size: 200% 100%; animation: brillo 1.2s infinite linear; }
 @keyframes brillo { to { background-position: -200% 0; } }
+
+/* ---------- Notas ---------- */
+.cifras-3 { grid-template-columns: repeat(3, 1fr); }
+.cifras-3 .cifra b { font-size: 1.25rem; }
+.nota { position: relative; display: flex; gap: 10px; align-items: flex-start; background: var(--blanco); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; box-shadow: var(--sombra); border-left: 4px solid var(--noche-3); animation: entrar .25s var(--rapido) both; }
+.nota.t-recordar { border-left-color: var(--frambuesa); } .nota.t-comprar { border-left-color: var(--ok); } .nota.t-falta { border-left-color: var(--oro); }
+.nota.hecha { opacity: .6; }
+.nota.hecha .nota-texto { text-decoration: line-through; }
+.marcar { width: 28px; height: 28px; flex: none; margin-top: 2px; border-radius: 50%; border: 2px solid var(--linea); background: var(--blanco); cursor: pointer; display: grid; place-items: center; color: #fff; }
+.marcar svg { width: 16px; height: 16px; stroke-width: 3; opacity: 0; transform: scale(.4); transition: opacity .2s, transform .25s var(--rapido); }
+.nota.hecha .marcar { background: var(--ok); border-color: var(--ok); }
+.nota.hecha .marcar svg { opacity: 1; transform: scale(1); }
+.nota-cuerpo { flex: 1; min-width: 0; border: 0; background: none; text-align: left; padding: 0; cursor: pointer; font: inherit; color: var(--tinta); }
+.nota-texto { display: block; font-size: .875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.nota-cuerpo .meta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.nota .fijada { position: absolute; top: 8px; right: 10px; width: 16px; height: 16px; color: var(--frambuesa); }
+textarea { width: 100%; min-height: 96px; padding: .6em .8em; border: 1.5px solid var(--linea); border-radius: 12px; font: 1rem/1.4 var(--f-txt); color: var(--tinta); background: var(--blanco); resize: vertical; }
+textarea:focus { border-color: var(--frambuesa-clara); box-shadow: 0 0 0 3px var(--rubor); outline: none; }
+.tipos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 4px 0 10px; }
+.tipos button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 2px; border-radius: 12px; border: 1.5px solid var(--linea); background: var(--blanco); font: 700 .6875rem/1.1 var(--f-txt); color: var(--noche); cursor: pointer; text-align: center; }
+.tipos button .ico { width: 20px; height: 20px; }
+.tipos button[aria-pressed="true"] { border-color: var(--frambuesa); background: var(--rubor); color: var(--frambuesa-osc); animation: pop .25s var(--rapido); }
+.burbuja-accion { top: -4px; left: auto; right: -6px; }
+.accion-ico { position: relative; }
+.contador-txt { font-size: .75rem; color: var(--suave); text-align: right; margin-top: 2px; }
 
 @media (max-width: 360px) {
   main { padding-left: 10px; padding-right: 10px; }

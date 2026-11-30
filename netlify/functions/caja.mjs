@@ -1,6 +1,6 @@
 // Caja de la tienda (/caja): la dueña anota cada venta desde el celular.
 // Guarda ventas, contadores del día (personas que se fueron sin ser atendidas y WhatsApp sin responder)
-// y precios de lista. NO guarda nombres, teléfonos ni datos de clientas.
+// precios de lista, inventario y notas de la familia. NO guarda nombres, teléfonos ni datos de clientas.
 // Pide la clave CLAVE_CAJA (o, si no existe, CLAVE_PANEL), que la familia crea en Netlify:
 // Project configuration > Environment variables. La clave no está en el código ni en el repositorio.
 // Los datos de la dirección de prueba van separados de los del sitio real.
@@ -26,6 +26,13 @@ const idVenta = s => typeof s === "string" && /^[a-z0-9]{8,24}$/.test(s);
 const idProducto = s => s === null || s === "" || (typeof s === "string" && /^[a-z0-9-]{1,48}$/.test(s));
 const entero = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
 // Texto corto sin números largos, correos ni enlaces: así no se cuelan teléfonos, RUT ni datos de clientas.
+// Tallas: solo letras, números y / ( ) . - (así "L/XL" o "Única (39 a 46)" no se pierden).
+const textoTalla = s => String(s || "").replace(/[^\p{L}\p{N} ()\/.-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 16);
+// Notas: se permiten fechas (15/12) y montos (1.500.000), pero se borran correos, enlaces, RUT y teléfonos.
+const textoNota = (s, max) => String(s || "").replace(/\S+@\S+/g, "").replace(/(https?:\/\/|www\.)\S+/gi, "").replace(/\b\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\b/g, "").replace(/\+?\d[\d -]{7,}\d/g, "").replace(/[<>]/g, "")
+  .split("\n").map(l => l.replace(/[ \t]+/g, " ").trim()).join("\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, max);
+const TIPOS_NOTA = ["recordar", "comprar", "falta", "nota"];
+const idNota = s => typeof s === "string" && /^[a-z0-9]{8,24}$/.test(s);
 const texto = (s, max) => String(s || "").replace(/\S*[@\\/]\S*/g, "").replace(/\+?\d[\d .-]{6,}\d/g, "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
 
 const SESION_DIAS = 30, MAX_FALLIDOS_ORIGEN = 8, AVISO_FALLIDOS = 5, AVISO_BORRADOS = 5, AVISO_AJUSTE = 15;
@@ -93,7 +100,7 @@ function validarVenta(v) {
 function limpiarVenta(v) {
   return {
     id: v.id, fecha: v.fecha, hora: v.hora, canal: v.canal, medio: v.medio,
-    items: v.items.map(it => ({ producto: it.producto || null, descripcion: texto(it.descripcion, 80), talla: texto(it.talla, 12), cantidad: it.cantidad, precio: it.precio })),
+    items: v.items.map(it => ({ producto: it.producto || null, descripcion: texto(it.descripcion, 80), talla: textoTalla(it.talla), cantidad: it.cantidad, precio: it.precio })),
     descuento_tipo: v.descuento_tipo, descuento: v.descuento, envio: v.envio,
     envoltorio: !!v.envoltorio, boleta: !!v.boleta, nota: texto(v.nota, 140)
   };
@@ -269,6 +276,7 @@ export default async (req) => {
   if (req.method === "GET") {
     const accion = url.searchParams.get("accion") || "dia";
     if (accion === "precios") return json({ precios: (await store.get(`precios/${amb}`, { type: "json" })) || {} });
+    if (accion === "notas") return json({ notas: Object.values((await store.get(`notas/${amb}`, { type: "json", consistency: "strong" })) || {}) });
     if (accion === "inventario") {
       const inv = await leerInv(store, amb);
       const ventas30 = await ventasEntre(store, amb, sumarDias(hoy, -29), hoy);
@@ -351,7 +359,7 @@ export default async (req) => {
 
   if (datos.accion === "entrada") {
     // Llegó mercadería: suma stock y recalcula el costo promedio ponderado.
-    const desc = texto(datos.descripcion, 80), talla = texto(datos.talla, 12);
+    const desc = texto(datos.descripcion, 80), talla = textoTalla(datos.talla);
     if (!idProducto(datos.producto) || !desc) return json({ error: "Falta la prenda." }, 400);
     if (!entero(datos.cantidad, 1, 10000)) return json({ error: "Cantidad inválida (1 a 10.000)." }, 400);
     if (datos.costo != null && !entero(datos.costo, 0, 5000000)) return json({ error: "Costo inválido." }, 400);
@@ -400,6 +408,39 @@ export default async (req) => {
     delete inv[datos.clave];
     await store.setJSON(`inventario/${amb}`, inv);
     await auditar(store, amb, "quitar_inventario", disp, datos.clave);
+    return json({ ok: true });
+  }
+
+  if (datos.accion === "nota") {
+    // Crear o editar una nota (recordatorio, idea de compra, producto que falta o nota libre). Las ve toda la familia.
+    const n = datos.nota || {};
+    if (!idNota(n.id) || !TIPOS_NOTA.includes(n.tipo)) return json({ error: "Nota inválida." }, 400);
+    const textoN = textoNota(n.texto, 400);
+    const prenda = n.prenda && typeof n.prenda === "object" ? { producto: idProducto(n.prenda.producto) ? n.prenda.producto || null : null, descripcion: texto(n.prenda.descripcion, 80), talla: textoTalla(n.prenda.talla) } : null;
+    if (!textoN && !(prenda && prenda.descripcion)) return json({ error: "La nota está vacía (o solo tenía datos personales, que no se guardan)." }, 400);
+    if (n.cantidad != null && !entero(n.cantidad, 1, 10000)) return json({ error: "Cantidad inválida." }, 400);
+    if (n.aviso != null && n.aviso !== "" && !fechaValida(n.aviso)) return json({ error: "Fecha de aviso inválida." }, 400);
+    const k = `notas/${amb}`;
+    const notas = (await store.get(k, { type: "json", consistency: "strong" })) || {};
+    const antes = notas[n.id];
+    if (!antes && Object.keys(notas).length >= 500) return json({ error: "Hay 500 notas: borra las que ya no sirvan." }, 400);
+    const ahora = new Date().toISOString();
+    notas[n.id] = { id: n.id, tipo: n.tipo, texto: textoN, prenda: prenda && prenda.descripcion ? prenda : null, cantidad: n.cantidad || null, aviso: n.aviso || null,
+      hecha: !!n.hecha, fijada: !!n.fijada, creada: antes ? antes.creada : ahora, actualizada: ahora, hecha_el: n.hecha ? (antes && antes.hecha_el) || hoy : null };
+    await store.setJSON(k, notas);
+    await auditar(store, amb, antes ? "editar_nota" : "nota", disp, `${n.tipo} ${n.id}`);
+    return json({ ok: true, nota: notas[n.id] });
+  }
+
+  if (datos.accion === "borrar_nota") {
+    if (!idNota(datos.id)) return json({ error: "Nota inválida." }, 400);
+    const k = `notas/${amb}`;
+    const notas = (await store.get(k, { type: "json", consistency: "strong" })) || {};
+    if (!notas[datos.id]) return json({ error: "Esa nota no existe." }, 404);
+    await store.setJSON(`papelera/${amb}/notas/${Date.now()}-${datos.id}`, { ...notas[datos.id], borrada_por: disp });
+    delete notas[datos.id];
+    await store.setJSON(k, notas);
+    await auditar(store, amb, "borrar_nota", disp, datos.id);
     return json({ ok: true });
   }
 
