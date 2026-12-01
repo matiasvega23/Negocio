@@ -335,7 +335,8 @@ function textoTallas(p) {
   if (p.tallasTexto) return p.tallasTexto;
   if (!p.tallas) return "Pregunta por tu talla";
   if (p.tallas.join() === SXXL.join()) return "Tallas S a XXL";
-  if (p.tallas.length === 1) return "Talla " + p.tallas[0].toLowerCase();
+  // "Talla única" y "Talla especial" van en minúscula; las tallas de letras (S, XL, L/XL) se dejan en mayúscula.
+  if (p.tallas.length === 1) return "Talla " + (/^\p{Lu}\p{Ll}+$/u.test(p.tallas[0]) ? p.tallas[0].toLowerCase() : p.tallas[0].toUpperCase());
   return "Tallas " + p.tallas.join(", ");
 }
 function muestras(cols, max) {

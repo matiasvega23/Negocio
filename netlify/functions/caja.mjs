@@ -1,6 +1,7 @@
 // Caja de la tienda (/caja): la dueña anota cada venta desde el celular.
 // Guarda ventas, contadores del día (personas que se fueron sin ser atendidas y WhatsApp sin responder)
-// precios de lista, inventario y notas de la familia. NO guarda nombres, teléfonos ni datos de clientas.
+// precios de lista, inventario, notas de la familia y Fiados (cuentas de clientas que pagan después).
+// De las clientas solo guarda el nombre o apodo que la dueña anota en Fiados: nunca teléfonos, RUT, correos ni direcciones.
 // Pide la clave CLAVE_CAJA (o, si no existe, CLAVE_PANEL), que la familia crea en Netlify:
 // Project configuration > Environment variables. La clave no está en el código ni en el repositorio.
 // Los datos de la dirección de prueba van separados de los del sitio real.
@@ -13,6 +14,9 @@
 //   Con 8 fallidos en el día ese origen queda bloqueado hasta el día siguiente; con 5 fallidos en total se avisa por correo.
 // - Aviso por correo cuando entra un equipo nuevo, cuando se descargan las ventas y cuando se borran muchas ventas.
 // - Nada se borra de verdad: una venta borrada pasa a la papelera, y cada cambio queda en un registro (auditoría).
+// - Clave opcional CLAVE_AYUDANTE (mínimo 10 caracteres, distinta de CLAVE_CAJA): quien entra con ella puede vender,
+//   anotar mercadería, notas y abonos, pero no borrar, corregir stock, cambiar precios o ajustes ni descargar datos.
+// - Inventario, fiados, notas, precios y ajustes llevan número de versión: dos celulares guardando a la vez no se pisan.
 // - Todo dato que llega se valida (tipos, rangos, tamaño) y los textos se limpian de teléfonos, correos y enlaces.
 import { getStore } from "@netlify/blobs";
 import { ambiente, json, leerJson, ahoraChile, sumarDias, alertar, azar } from "../lib/comun.mjs";
@@ -42,8 +46,8 @@ async function hmac(clave, texto) {
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(clave), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return b64u(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(texto)));
 }
-async function crearSesion(clave, dispositivo) {
-  const datos = b64u(new TextEncoder().encode(JSON.stringify({ d: dispositivo, exp: Date.now() + SESION_DIAS * 864e5 })));
+async function crearSesion(clave, dispositivo, rol = "duena") {
+  const datos = b64u(new TextEncoder().encode(JSON.stringify({ d: dispositivo, r: rol, exp: Date.now() + SESION_DIAS * 864e5 })));
   return `${datos}.${await hmac(clave, "caja:" + datos)}`;
 }
 async function leerSesion(clave, token) {
@@ -114,12 +118,72 @@ function limpiarVenta(v) {
 
 const totalVenta = v => v.items.reduce((s, it) => s + it.cantidad * it.precio, 0) - v.descuento;
 
+// ---------- Documentos con control de versión ----------
+// Inventario, fiados, notas, precios, ajustes, contadores y ventas del día son documentos que se reescriben completos.
+// Para que dos celulares guardando al mismo tiempo no se pisen: cada documento lleva un número de versión; antes de
+// escribir se comprueba que nadie lo cambió desde que se leyó y, si alguien lo cambió, se vuelve a leer y se reintenta.
+class Conflicto extends Error {}
+// Para cada documento leído se recuerda su "etiqueta" (etag) y su número de versión.
+// La escritura es condicional: Netlify solo la acepta si el documento sigue igual que cuando se leyó (onlyIfMatch),
+// o si todavía no existe (onlyIfNew). Si otro celular lo cambió entremedio, la escritura no ocurre y se reintenta.
+// Si la librería no conociera la escritura condicional, queda como respaldo la comparación del número de versión.
+const versiones = new WeakMap();
+const esperar = ms => new Promise(r => setTimeout(r, ms));
+async function leerDoc(store, key) {
+  const r = await store.getWithMetadata(key, { type: "json", consistency: "strong" });
+  const d = r ? r.data : null;
+  const datos = d && d.__doc ? d.datos : (d || {});
+  versiones.set(datos, { rev: d && d.__doc ? d.rev : 0, etag: r ? r.etag || null : null, existe: !!r });
+  return datos;
+}
+async function escribirDoc(store, key, datos) {
+  const v = versiones.get(datos);
+  if (!v) throw new Error("escribirDoc necesita un documento leído con leerDoc");
+  const rev = v.rev + 1;
+  const cuerpo = { __doc: true, rev, datos };
+  const condicion = v.existe ? (v.etag ? { onlyIfMatch: v.etag } : null) : { onlyIfNew: true };
+  if (!condicion || !store.getWithMetadata) {
+    const actual = await store.get(key, { type: "json", consistency: "strong" });
+    if ((actual && actual.__doc ? actual.rev : 0) !== v.rev) throw new Conflicto("Otro celular guardó al mismo tiempo.");
+  }
+  const res = await store.setJSON(key, cuerpo, condicion || undefined);
+  if (res && res.modified === false) throw new Conflicto("Otro celular guardó al mismo tiempo.");
+  versiones.set(datos, { rev, etag: res && res.etag ? res.etag : null, existe: true });
+}
+async function conReintentos(fn) {
+  for (let i = 0; i < 10; i++) {
+    try { return await fn(); }
+    catch (e) { if (!(e instanceof Conflicto)) throw e; await esperar((30 + Math.random() * 120) * Math.min(4, 1 + i / 2)); }
+  }
+  throw new Conflicto("Otro celular está guardando: vuelve a intentar en unos segundos.");
+}
+
+// ---------- Ventas del día en un solo documento (rendimiento) ----------
+// Además de cada venta por separado, cada día guarda sus ventas juntas: el resumen y el inventario leen 1 documento
+// por día en vez de cada venta (30 lecturas para un mes en vez de cientos).
+async function ventaEnDia(store, amb, v, quitar) {
+  await conReintentos(async () => {
+    const k = `dia/${amb}/${v.fecha}`;
+    const d = await leerDoc(store, k);
+    if (!d.ventas && !versiones.get(d).existe) {
+      // Documento nuevo: incluye las ventas de ese día guardadas antes de que existiera (versiones anteriores de la app).
+      d.ventas = [];
+      for await (const pagina of store.list({ prefix: `venta/${amb}/${v.fecha}/`, paginate: true }))
+        for (const b of pagina.blobs) { const x = await store.get(b.key, { type: "json" }); if (x) d.ventas.push(x); }
+    }
+    const lista = (d.ventas || []).filter(x => x.id !== v.id);
+    if (!quitar) lista.push(v);
+    d.ventas = lista;
+    await escribirDoc(store, k, d);
+  });
+}
+
 // ---------- Fiados (cuentas por cobrar) ----------
 // Un documento con las clientas que deben: solo nombre o apodo y una nota corta (sin teléfono, RUT ni dirección).
 // Cada cuenta es una lista de movimientos: "cargo" (lo que se llevó fiado) y "abono" (lo que fue pagando). Saldo = cargos − abonos.
 const idCliente = s => typeof s === "string" && /^[a-z0-9]{8,24}$/.test(s);
 const normNombre = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
-async function leerFiados(store, amb) { return (await store.get(`fiados/${amb}`, { type: "json", consistency: "strong" })) || {}; }
+const leerFiados = (store, amb) => leerDoc(store, `fiados/${amb}`);
 function saldoCuenta(c) { return (c.movimientos || []).reduce((s, m) => s + (m.tipo === "cargo" ? m.monto : -m.monto), 0); }
 function resumenCuenta(c, hoy) {
   const cargado = c.movimientos.filter(m => m.tipo === "cargo").reduce((s, m) => s + m.monto, 0);
@@ -135,7 +199,8 @@ function resumenCuenta(c, hoy) {
   const dias = desde ? Math.round((Date.parse(hoy + "T12:00:00Z") - Date.parse(desde + "T12:00:00Z")) / 864e5) : 0;
   return { id: c.id, nombre: c.nombre, nota: c.nota, creada: c.creada, cargado, abonado, saldo, desde, dias, ultimo_abono: ultAbono, movimientos: c.movimientos.slice().sort((a, b) => (b.fecha + b.hora).localeCompare(a.fecha + a.hora)) };
 }
-async function fiadoPorVenta(store, amb, v, disp) {
+async function fiadoPorVenta(store, amb, v, disp) { return conReintentos(() => fiadoPorVentaUnaVez(store, amb, v, disp)); }
+async function fiadoPorVentaUnaVez(store, amb, v, disp) {
   const fiados = await leerFiados(store, amb);
   let c = v.fiado.cliente && fiados[v.fiado.cliente];
   if (!c && v.fiado.nombre) c = Object.values(fiados).find(x => normNombre(x.nombre) === normNombre(v.fiado.nombre));
@@ -149,7 +214,7 @@ async function fiadoPorVenta(store, amb, v, disp) {
   const resumen = v.items.map(it => `${it.cantidad} ${it.descripcion}${it.talla ? " " + it.talla : ""}`).join(", ").slice(0, 80);
   c.movimientos.push({ id: `v${v.id}`.slice(0, 24), tipo: "cargo", monto: total, fecha: v.fecha, hora: v.hora, detalle: resumen, venta: v.id, dispositivo: disp });
   if (v.fiado.abono > 0) c.movimientos.push({ id: `a${v.id}`.slice(0, 24), tipo: "abono", monto: Math.min(v.fiado.abono, total), fecha: v.fecha, hora: v.hora, detalle: "Pagó al llevarse la ropa", venta: v.id, dispositivo: disp });
-  await store.setJSON(`fiados/${amb}`, fiados);
+  await escribirDoc(store, `fiados/${amb}`, fiados);
   return c.id;
 }
 
@@ -159,7 +224,7 @@ async function fiadoPorVenta(store, amb, v, disp) {
 const slug = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
 const claveInv = (producto, descripcion, talla) => `${producto || "x-" + slug(descripcion)}|${slug(talla) || "-"}`;
 const claveValida = s => typeof s === "string" && /^[a-z0-9-]{1,48}\|[a-z0-9-]{1,40}$/.test(s);
-async function leerInv(store, amb) { return (await store.get(`inventario/${amb}`, { type: "json", consistency: "strong" })) || {}; }
+const leerInv = (store, amb) => leerDoc(store, `inventario/${amb}`);
 async function registrarMov(store, amb, mov) {
   const { fecha, hora } = ahoraChile();
   await store.setJSON(`movimiento/${amb}/${fecha}/${Date.now()}-${azar(3)}`, { ...mov, fecha, hora });
@@ -175,6 +240,13 @@ async function movimientosEntre(store, amb, desde, hasta) {
 }
 // Descuenta (signo -1) o devuelve (signo +1) el stock de las prendas registradas de una venta.
 async function stockPorVenta(store, amb, v, signo, disp) {
+  // Primero se actualiza el stock (con reintentos si otro celular guardó a la vez) y después se anotan los movimientos.
+  let movs = [];
+  const avisos = await conReintentos(async () => { movs = []; return stockPorVentaUnaVez(store, amb, v, signo, disp, movs); });
+  for (const m of movs) await registrarMov(store, amb, m);
+  return avisos;
+}
+async function stockPorVentaUnaVez(store, amb, v, signo, disp, movs) {
   const inv = await leerInv(store, amb);
   const avisos = [];
   let cambio = false;
@@ -184,11 +256,11 @@ async function stockPorVenta(store, amb, v, signo, disp) {
     inv[c].stock += signo * it.cantidad;
     inv[c].actualizado = new Date().toISOString();
     cambio = true;
-    await registrarMov(store, amb, { tipo: signo < 0 ? "venta" : "devolucion", clave: c, cantidad: signo * it.cantidad, venta: v.id, dispositivo: disp });
+    movs.push({ tipo: signo < 0 ? "venta" : "devolucion", clave: c, cantidad: signo * it.cantidad, venta: v.id, dispositivo: disp });
     if (signo < 0 && inv[c].stock < 0) avisos.push(`${inv[c].descripcion}${inv[c].talla ? " talla " + inv[c].talla : ""}: el stock quedó en ${inv[c].stock}. Revisa el conteo.`);
     else if (signo < 0 && inv[c].minimo && inv[c].stock <= inv[c].minimo) avisos.push(`${inv[c].descripcion}${inv[c].talla ? " talla " + inv[c].talla : ""}: quedan ${inv[c].stock}. Conviene reponer.`);
   }
-  if (cambio) await store.setJSON(`inventario/${amb}`, inv);
+  if (cambio) await escribirDoc(store, `inventario/${amb}`, inv);
   return avisos;
 }
 function analizarInventario(inv, ventas30, precios) {
@@ -224,6 +296,8 @@ function analizarInventario(inv, ventas30, precios) {
 async function ventasEntre(store, amb, desde, hasta) {
   const lista = [];
   for (let f = desde; f <= hasta; f = sumarDias(f, 1)) {
+    const dia = await store.get(`dia/${amb}/${f}`, { type: "json" });
+    if (dia && dia.__doc) { lista.push(...(dia.datos.ventas || [])); continue; }
     for await (const pagina of store.list({ prefix: `venta/${amb}/${f}/`, paginate: true })) {
       for (const b of pagina.blobs) {
         const v = await store.get(b.key, { type: "json" });
@@ -238,7 +312,7 @@ async function contadoresEntre(store, amb, desde, hasta) {
   const dias = {};
   for (let f = desde; f <= hasta; f = sumarDias(f, 1)) {
     const c = await store.get(`contador/${amb}/${f}`, { type: "json" });
-    if (c) dias[f] = c;
+    if (c) dias[f] = c.__doc ? c.datos : c;
   }
   return dias;
 }
@@ -270,7 +344,10 @@ function resumir(ventas, contadores, desde, hasta) {
 }
 
 export default async (req, context) => {
-  const clave = (globalThis.Netlify && (Netlify.env.get("CLAVE_CAJA") || Netlify.env.get("CLAVE_PANEL"))) || process.env.CLAVE_CAJA || process.env.CLAVE_PANEL || "";
+  const leerVar = n => (globalThis.Netlify && Netlify.env.get(n)) || process.env[n] || "";
+  const clave = leerVar("CLAVE_CAJA") || leerVar("CLAVE_PANEL");
+  // Clave opcional para una ayudante: puede vender, anotar mercadería, notas y abonos, pero no borrar, corregir stock, cambiar precios ni descargar.
+  const claveAyudante = leerVar("CLAVE_AYUDANTE");
   if (clave.length < 10) return json({ error: "La caja todavía no tiene clave. Créala en Netlify: Project configuration > Environment variables > CLAVE_CAJA (mínimo 10 caracteres)." }, 503);
   // Los datos de la tienda son uno solo: la dirección de prueba y el sitio real leen y escriben lo mismo,
   // así lo que la dueña anota no se pierde cuando la app pasa al sitio real. Las pruebas se hacen en el computador ("local").
@@ -303,14 +380,16 @@ export default async (req, context) => {
   // Entrar: la clave se cambia por una sesión de 30 días para este equipo.
   if (req.method === "POST" && url.searchParams.get("accion") === "entrar") {
     let datos; try { datos = await leerJson(req, 2000); } catch (e) { return json({ error: "Datos inválidos." }, 400); }
-    if (!igual(String(datos.clave || ""), clave)) return fallo("Clave incorrecta.");
+    const escrita = String(datos.clave || "");
+    const rol = igual(escrita, clave) ? "duena" : claveAyudante.length >= 10 && claveAyudante !== clave && igual(escrita, claveAyudante) ? "ayudante" : null;
+    if (!rol) return fallo("Clave incorrecta.");
     if (typeof datos.dispositivo !== "string" || !/^[a-z0-9]{16,32}$/.test(datos.dispositivo)) return json({ error: "Equipo inválido." }, 400);
     const kDisp = `dispositivos/${amb}/${datos.dispositivo}`;
     const conocido = await store.get(kDisp, { type: "json" });
     await store.setJSON(kDisp, { primera: conocido ? conocido.primera : new Date().toISOString(), ultima: new Date().toISOString(), equipo: equipo(req) });
     if (!conocido) await alertar(vigia, req, `caja-equipo-${datos.dispositivo.slice(0, 8)}`, `Un equipo nuevo entró a la Caja: ${equipo(req)}. Si no fueron ustedes, cambien CLAVE_CAJA en Netlify de inmediato (cierra todas las sesiones).`);
-    await auditar(store, amb, "entrar", datos.dispositivo, equipo(req));
-    return json({ ok: true, sesion: await crearSesion(clave, datos.dispositivo), dias: SESION_DIAS });
+    await auditar(store, amb, "entrar", datos.dispositivo, `${equipo(req)} (${rol})`);
+    return json({ ok: true, sesion: await crearSesion(clave, datos.dispositivo, rol), dias: SESION_DIAS, rol });
   }
 
   const token = req.headers.get("x-sesion") || "";
@@ -320,17 +399,32 @@ export default async (req, context) => {
   if (sesion && sesion.vencida) return json({ error: "La sesión venció. Vuelve a escribir la clave." }, 401);
   if (!sesion) return fallo("La sesión no es válida. Vuelve a escribir la clave.");
   const disp = sesion.d;
+  const rol = sesion.r === "ayudante" ? "ayudante" : "duena";
+  const SOLO_DUENA = ["borrar", "exportar", "respaldo", "fiado_borrar_mov", "fiado_borrar_cliente", "quitar_inventario", "ajuste", "ajustes", "precio"];
+  const soloDuena = accion => rol === "ayudante" && SOLO_DUENA.includes(accion);
+  const negado = () => json({ error: "Esta acción solo la puede hacer la dueña." }, 403);
 
   if (req.method === "GET") {
     const accion = url.searchParams.get("accion") || "dia";
     // Sincronía: el celular pregunta cada tanto si algo cambió (otra persona anotó algo) o si hay una versión nueva publicada.
     if (accion === "cambios") return json({ t: ((await store.get(`cambios/${amb}`, { type: "json", consistency: "strong" })) || { t: 0 }).t, despliegue });
+    if (soloDuena(accion) || (accion === "fiados" && url.searchParams.get("exportar") === "1" && rol === "ayudante")) return negado();
     if (accion === "ajustes") {
-      const a = (await store.get(`ajustes/${amb}`, { type: "json" })) || {};
-      const nombre = a.nombre != null ? a.nombre : texto((globalThis.Netlify && Netlify.env.get("NOMBRE_SALUDO")) || process.env.NOMBRE_SALUDO || "", 30);
-      return json({ nombre, despliegue });
+      const a = await leerDoc(store, `ajustes/${amb}`);
+      const nombre = a.nombre != null ? a.nombre : texto(leerVar("NOMBRE_SALUDO"), 30);
+      return json({ nombre, despliegue, rol, fiado_limite: a.fiado_limite || 0, fiado_plazo: a.fiado_plazo || 30, ultimo_respaldo: a.ultimo_respaldo || null });
     }
-    if (accion === "precios") return json({ precios: (await store.get(`precios/${amb}`, { type: "json" })) || {} });
+    if (accion === "respaldo") {
+      // Copia completa para guardar en el computador (incluye nombres de Fiados: avisa por correo).
+      const ventas = await ventasEntre(store, amb, sumarDias(hoy, -89), hoy);
+      const copia = { generado: new Date().toISOString(), ambiente: amb, ventas_90_dias: ventas, contadores_90_dias: await contadoresEntre(store, amb, sumarDias(hoy, -89), hoy),
+        inventario: await leerInv(store, amb), fiados: await leerFiados(store, amb), notas: await leerDoc(store, `notas/${amb}`), precios: await leerDoc(store, `precios/${amb}`) };
+      await conReintentos(async () => { const a = await leerDoc(store, `ajustes/${amb}`); a.ultimo_respaldo = hoy; await escribirDoc(store, `ajustes/${amb}`, a); });
+      await auditar(store, amb, "respaldo", disp, "");
+      await alertar(vigia, req, "caja-respaldo", `Se descargó un respaldo completo de la Caja (${equipo(req)}). Si no fueron ustedes, cambien CLAVE_CAJA en Netlify.`);
+      return json(copia);
+    }
+    if (accion === "precios") return json({ precios: await leerDoc(store, `precios/${amb}`) });
     if (accion === "fiados") {
       const fiados = await leerFiados(store, amb);
       if (url.searchParams.get("exportar") === "1") {
@@ -339,11 +433,11 @@ export default async (req, context) => {
       }
       return json({ clientas: Object.values(fiados).map(c => resumenCuenta(c, hoy)) });
     }
-    if (accion === "notas") return json({ notas: Object.values((await store.get(`notas/${amb}`, { type: "json", consistency: "strong" })) || {}) });
+    if (accion === "notas") return json({ notas: Object.values(await leerDoc(store, `notas/${amb}`)) });
     if (accion === "inventario") {
       const inv = await leerInv(store, amb);
       const ventas30 = await ventasEntre(store, amb, sumarDias(hoy, -29), hoy);
-      const precios = (await store.get(`precios/${amb}`, { type: "json" })) || {};
+      const precios = await leerDoc(store, `precios/${amb}`);
       return json({ ambiente: amb, ...analizarInventario(inv, ventas30, precios) });
     }
     let desde = url.searchParams.get("desde") || hoy, hasta = url.searchParams.get("hasta") || desde;
@@ -366,6 +460,18 @@ export default async (req, context) => {
   let datos;
   try { datos = await leerJson(req, 40000); } catch (e) { return json({ error: "Datos inválidos." }, 400); }
   const marcarCambio = () => store.setJSON(`cambios/${amb}`, { t: Date.now() });
+  if (soloDuena(datos.accion)) return negado();
+  // Si otro celular guardó el mismo documento al mismo tiempo, se repite la operación con los datos nuevos.
+  for (let intento = 0; ; intento++) {
+    try { return await manejarPost(); }
+    catch (e) {
+      if (!(e instanceof Conflicto)) throw e;
+      if (intento >= 3) return json({ error: "Otro celular estaba guardando al mismo tiempo. Vuelve a intentar." }, 409);
+      await esperar(60 + Math.random() * 200);
+    }
+  }
+
+  async function manejarPost() {
 
   if (datos.accion === "diagnostico") {
     // Registro técnico de fallas del celular (sin datos de clientas), máximo 100 por día.
@@ -380,11 +486,17 @@ export default async (req, context) => {
   }
 
   if (datos.accion === "ajustes") {
-    // Nombre para el saludo de la app (queda en el servidor, no en el código público).
-    const nombre = texto(datos.nombre, 30);
-    await store.setJSON(`ajustes/${amb}`, { nombre, cambiado: new Date().toISOString() });
-    await auditar(store, amb, "ajustes", disp, "nombre del saludo");
-    await marcarCambio(); return json({ ok: true, nombre });
+    // Nombre para el saludo (queda en el servidor, no en el código público) y reglas del fiado.
+    if (datos.fiado_limite != null && !entero(datos.fiado_limite, 0, 5000000)) return json({ error: "Límite inválido." }, 400);
+    if (datos.fiado_plazo != null && !entero(datos.fiado_plazo, 1, 365)) return json({ error: "Plazo inválido (1 a 365 días)." }, 400);
+    const a = await leerDoc(store, `ajustes/${amb}`);
+    if (datos.nombre != null) a.nombre = texto(datos.nombre, 30);
+    if (datos.fiado_limite != null) a.fiado_limite = datos.fiado_limite;
+    if (datos.fiado_plazo != null) a.fiado_plazo = datos.fiado_plazo;
+    a.cambiado = new Date().toISOString();
+    await escribirDoc(store, `ajustes/${amb}`, a);
+    await auditar(store, amb, "ajustes", disp, Object.keys(datos).filter(x => x !== "accion").join(","));
+    await marcarCambio(); return json({ ok: true, nombre: a.nombre, fiado_limite: a.fiado_limite || 0, fiado_plazo: a.fiado_plazo || 30 });
   }
 
   if (datos.accion === "venta") {
@@ -395,16 +507,22 @@ export default async (req, context) => {
     // La clave incluye el identificador que crea el celular: si se reenvía la misma venta (por ejemplo al volver la conexión), no se duplica.
     v.dispositivo = disp;
     const k = `venta/${amb}/${v.fecha}/${v.id}`;
-    if (await store.get(k, { type: "json" })) return json({ ok: true, id: v.id, total: totalVenta(v), repetida: true });
-    await store.setJSON(k, v);
-    await auditar(store, amb, "venta", disp, `${v.id} ${totalVenta(v)}`);
-    const avisos = await stockPorVenta(store, amb, v, -1, disp);
-    if (v.medio === "fiado") {
-      const cid = await fiadoPorVenta(store, amb, v, disp);
+    // Cada paso queda marcado en la venta (stock_ok, fiado_ok, dia_ok): si algo se corta a medias (por ejemplo, otro
+    // celular guardando a la vez) y el celular reenvía la venta, se completan solo los pasos que faltaron, sin duplicar.
+    const previa = await store.get(k, { type: "json", consistency: "strong" });
+    if (previa && previa.stock_ok && previa.dia_ok && (previa.medio !== "fiado" || previa.fiado_ok)) return json({ ok: true, id: v.id, total: totalVenta(previa), repetida: true });
+    const w = previa || v;
+    if (!previa) { await store.setJSON(k, w); await auditar(store, amb, "venta", disp, `${w.id} ${totalVenta(w)}`); }
+    let avisos = [];
+    if (!w.stock_ok) { avisos = await stockPorVenta(store, amb, w, -1, disp); w.stock_ok = true; await store.setJSON(k, w); }
+    if (w.medio === "fiado" && !w.fiado_ok) {
+      const cid = await fiadoPorVenta(store, amb, w, disp);
       if (!cid) avisos.push("No se pudo anotar el fiado: se llegó al máximo de 300 clientas. Revisa Fiados.");
-      else { v.fiado.cliente = cid; await store.setJSON(k, v); }
+      else w.fiado.cliente = cid;
+      w.fiado_ok = true; await store.setJSON(k, w);
     }
-    await marcarCambio(); return json({ ok: true, id: v.id, total: totalVenta(v), avisos });
+    if (!w.dia_ok) { await ventaEnDia(store, amb, w); w.dia_ok = true; await store.setJSON(k, w); }
+    await marcarCambio(); return json({ ok: true, id: w.id, total: totalVenta(w), avisos, ...(previa ? { repetida: true } : {}) });
   }
 
   if (datos.accion === "borrar") {
@@ -417,13 +535,19 @@ export default async (req, context) => {
     await store.delete(k);
     await auditar(store, amb, "borrar", disp, datos.id);
     await stockPorVenta(store, amb, v, +1, disp);
+    await ventaEnDia(store, amb, v, true);
     if (v.medio === "fiado") {
-      const fiados = await leerFiados(store, amb);
-      for (const c of Object.values(fiados)) {
-        const quitados = c.movimientos.filter(m => m.venta === v.id);
-        if (quitados.length) { c.movimientos = c.movimientos.filter(m => m.venta !== v.id); await store.setJSON(`papelera/${amb}/fiados/${Date.now()}-${c.id}`, { cliente: c.id, nombre: c.nombre, movimientos: quitados, motivo: "venta borrada" }); }
-      }
-      await store.setJSON(`fiados/${amb}`, fiados);
+      let quitadas = [];
+      await conReintentos(async () => {
+        quitadas = [];
+        const fiados = await leerFiados(store, amb);
+        for (const c of Object.values(fiados)) {
+          const q = c.movimientos.filter(m => m.venta === v.id);
+          if (q.length) { c.movimientos = c.movimientos.filter(m => m.venta !== v.id); quitadas.push({ cliente: c.id, nombre: c.nombre, movimientos: q, motivo: "venta borrada" }); }
+        }
+        await escribirDoc(store, `fiados/${amb}`, fiados);
+      });
+      for (const q of quitadas) await store.setJSON(`papelera/${amb}/fiados/${Date.now()}-${q.cliente}`, q);
     }
     const kB = `borrados/${amb}/${hoy}`;
     const n = (((await store.get(kB, { type: "json", consistency: "strong" })) || { n: 0 }).n) + 1;
@@ -436,20 +560,21 @@ export default async (req, context) => {
     const f = datos.fecha || hoy;
     if (!fechaValida(f) || !CONTADORES.includes(datos.campo) || ![1, -1].includes(datos.cambio)) return json({ error: "Datos inválidos." }, 400);
     const k = `contador/${amb}/${f}`;
-    const c = (await store.get(k, { type: "json", consistency: "strong" })) || { se_fueron: 0, wsp_sin_responder: 0 };
-    c[datos.campo] = Math.max(0, (c[datos.campo] || 0) + datos.cambio);
-    await store.setJSON(k, c);
+    const c = await leerDoc(store, k);
+    c.se_fueron = c.se_fueron || 0; c.wsp_sin_responder = c.wsp_sin_responder || 0;
+    c[datos.campo] = Math.max(0, c[datos.campo] + datos.cambio);
+    await escribirDoc(store, k, c);
     await marcarCambio(); return json({ ok: true, contador: c });
   }
 
   if (datos.accion === "precio") {
     if (!idProducto(datos.producto) || !datos.producto) return json({ error: "Prenda inválida." }, 400);
     const k = `precios/${amb}`;
-    const precios = (await store.get(k, { type: "json", consistency: "strong" })) || {};
+    const precios = await leerDoc(store, k);
     if (datos.precio === null) delete precios[datos.producto];
     else if (entero(datos.precio, 1, 5000000)) precios[datos.producto] = { precio: datos.precio, fecha: hoy };
     else return json({ error: "Precio inválido." }, 400);
-    await store.setJSON(k, precios);
+    await escribirDoc(store, k, precios);
     await auditar(store, amb, "precio", disp, `${datos.producto} ${datos.precio}`);
     await marcarCambio(); return json({ ok: true, precios });
   }
@@ -470,7 +595,7 @@ export default async (req, context) => {
     if (datos.minimo != null) x.minimo = datos.minimo;
     x.actualizado = new Date().toISOString();
     inv[c] = x;
-    await store.setJSON(`inventario/${amb}`, inv);
+    await escribirDoc(store, `inventario/${amb}`, inv);
     await registrarMov(store, amb, { tipo: "entrada", clave: c, cantidad: datos.cantidad, costo: datos.costo || null, proveedor: texto(datos.proveedor, 40), nota: texto(datos.nota, 100), dispositivo: disp });
     await auditar(store, amb, "entrada", disp, `${c} +${datos.cantidad}`);
     await marcarCambio(); return json({ ok: true, clave: c, item: x });
@@ -490,7 +615,7 @@ export default async (req, context) => {
     if (datos.minimo != null) x.minimo = datos.minimo;
     if (datos.costo != null) x.costo = datos.costo || null;
     x.actualizado = new Date().toISOString();
-    await store.setJSON(`inventario/${amb}`, inv);
+    await escribirDoc(store, `inventario/${amb}`, inv);
     if (datos.stock != null && datos.stock !== antes) await registrarMov(store, amb, { tipo: "ajuste", clave: datos.clave, cantidad: datos.stock - antes, nota: texto(datos.nota, 100), dispositivo: disp });
     await auditar(store, amb, "ajuste", disp, `${datos.clave} ${antes}->${x.stock}`);
     if (datos.stock != null && Math.abs(datos.stock - antes) >= AVISO_AJUSTE) await alertar(vigia, req, "caja-ajuste", `En la Caja se ajustó el stock de "${x.descripcion}" de ${antes} a ${x.stock} unidades (${equipo(req)}). Si no fueron ustedes, revisen el inventario y cambien CLAVE_CAJA en Netlify.`);
@@ -501,9 +626,10 @@ export default async (req, context) => {
     if (!claveValida(datos.clave)) return json({ error: "Prenda inválida." }, 400);
     const inv = await leerInv(store, amb);
     if (!inv[datos.clave]) return json({ error: "Esa prenda no está en el inventario." }, 404);
-    await store.setJSON(`papelera/${amb}/inventario/${Date.now()}`, { clave: datos.clave, ...inv[datos.clave], quitada_por: disp });
+    const quitada = { clave: datos.clave, ...inv[datos.clave], quitada_por: disp };
     delete inv[datos.clave];
-    await store.setJSON(`inventario/${amb}`, inv);
+    await escribirDoc(store, `inventario/${amb}`, inv);
+    await store.setJSON(`papelera/${amb}/inventario/${Date.now()}`, quitada);
     await auditar(store, amb, "quitar_inventario", disp, datos.clave);
     await marcarCambio(); return json({ ok: true });
   }
@@ -521,7 +647,7 @@ export default async (req, context) => {
       if (!idCliente(datos.id)) return json({ error: "Identificador inválido." }, 400);
       c = fiados[datos.id] = { id: datos.id, nombre, nota, creada: new Date().toISOString(), movimientos: [] };
     } else { c.nombre = nombre; c.nota = nota; }
-    await store.setJSON(`fiados/${amb}`, fiados);
+    await escribirDoc(store, `fiados/${amb}`, fiados);
     await auditar(store, amb, "fiado_cliente", disp, c.id);
     await marcarCambio(); return json({ ok: true, clienta: resumenCuenta(c, hoy) });
   }
@@ -538,7 +664,7 @@ export default async (req, context) => {
     if (c.movimientos.length >= 500) return json({ error: "Esta cuenta tiene demasiados movimientos." }, 400);
     if (!c.movimientos.some(x => x.id === m.id)) {
       c.movimientos.push({ id: m.id, tipo: m.tipo, monto: m.monto, fecha: m.fecha, hora: ahoraChile().hora, detalle: texto(m.detalle, 80), dispositivo: disp });
-      await store.setJSON(`fiados/${amb}`, fiados);
+      await escribirDoc(store, `fiados/${amb}`, fiados);
       await auditar(store, amb, "fiado_" + m.tipo, disp, `${c.id} ${m.monto}`);
     }
     await marcarCambio(); return json({ ok: true, clienta: resumenCuenta(c, hoy) });
@@ -552,8 +678,8 @@ export default async (req, context) => {
     if (!m) return json({ error: "Ese movimiento no existe." }, 404);
     if (m.venta) return json({ error: "Este cargo viene de una venta: para quitarlo, borra la venta en Inicio." }, 400);
     c.movimientos = c.movimientos.filter(x => x.id !== datos.mov);
+    await escribirDoc(store, `fiados/${amb}`, fiados);
     await store.setJSON(`papelera/${amb}/fiados/${Date.now()}-${c.id}`, { cliente: c.id, nombre: c.nombre, movimientos: [m], borrado_por: disp });
-    await store.setJSON(`fiados/${amb}`, fiados);
     await auditar(store, amb, "fiado_borrar_mov", disp, `${c.id} ${m.tipo} ${m.monto}`);
     await marcarCambio(); return json({ ok: true, clienta: resumenCuenta(c, hoy) });
   }
@@ -565,9 +691,10 @@ export default async (req, context) => {
     const c = fiados[datos.cliente];
     if (!c) return json({ error: "Esa clienta no existe." }, 404);
     if (saldoCuenta(c) !== 0) return json({ error: "Solo se puede quitar una cuenta saldada (que no deba nada)." }, 400);
-    await store.setJSON(`papelera/${amb}/fiados/${Date.now()}-${c.id}`, { ...c, quitada_por: disp });
+    const quitada = { ...c, quitada_por: disp };
     delete fiados[c.id];
-    await store.setJSON(`fiados/${amb}`, fiados);
+    await escribirDoc(store, `fiados/${amb}`, fiados);
+    await store.setJSON(`papelera/${amb}/fiados/${Date.now()}-${c.id}`, quitada);
     await auditar(store, amb, "fiado_borrar_cliente", disp, c.id);
     await marcarCambio(); return json({ ok: true });
   }
@@ -582,13 +709,13 @@ export default async (req, context) => {
     if (n.cantidad != null && !entero(n.cantidad, 1, 10000)) return json({ error: "Cantidad inválida." }, 400);
     if (n.aviso != null && n.aviso !== "" && !fechaValida(n.aviso)) return json({ error: "Fecha de aviso inválida." }, 400);
     const k = `notas/${amb}`;
-    const notas = (await store.get(k, { type: "json", consistency: "strong" })) || {};
+    const notas = await leerDoc(store, k);
     const antes = notas[n.id];
     if (!antes && Object.keys(notas).length >= 500) return json({ error: "Hay 500 notas: borra las que ya no sirvan." }, 400);
     const ahora = new Date().toISOString();
     notas[n.id] = { id: n.id, tipo: n.tipo, texto: textoN, prenda: prenda && prenda.descripcion ? prenda : null, cantidad: n.cantidad || null, aviso: n.aviso || null,
       hecha: !!n.hecha, fijada: !!n.fijada, creada: antes ? antes.creada : ahora, actualizada: ahora, hecha_el: n.hecha ? (antes && antes.hecha_el) || hoy : null };
-    await store.setJSON(k, notas);
+    await escribirDoc(store, k, notas);
     await auditar(store, amb, antes ? "editar_nota" : "nota", disp, `${n.tipo} ${n.id}`);
     await marcarCambio(); return json({ ok: true, nota: notas[n.id] });
   }
@@ -596,16 +723,18 @@ export default async (req, context) => {
   if (datos.accion === "borrar_nota") {
     if (!idNota(datos.id)) return json({ error: "Nota inválida." }, 400);
     const k = `notas/${amb}`;
-    const notas = (await store.get(k, { type: "json", consistency: "strong" })) || {};
+    const notas = await leerDoc(store, k);
     if (!notas[datos.id]) return json({ error: "Esa nota no existe." }, 404);
-    await store.setJSON(`papelera/${amb}/notas/${Date.now()}-${datos.id}`, { ...notas[datos.id], borrada_por: disp });
+    const borrada = { ...notas[datos.id], borrada_por: disp };
     delete notas[datos.id];
-    await store.setJSON(k, notas);
+    await escribirDoc(store, k, notas);
+    await store.setJSON(`papelera/${amb}/notas/${Date.now()}-${datos.id}`, borrada);
     await auditar(store, amb, "borrar_nota", disp, datos.id);
     await marcarCambio(); return json({ ok: true });
   }
 
   return json({ error: "Acción desconocida." }, 400);
+  }
 };
 
 export const config = { path: "/api/caja" };

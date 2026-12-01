@@ -446,7 +446,7 @@ const PREGUNTAS_FRECUENTES = [
   { id: "materiales", cat: "productos", p: "¿Qué productos tienen y de qué materiales?", claves: "material materiales tela telas genero algodon polar lycra licra laicra nylon nailon nilon lana lanilla chiporro corderito bambu cobre",
     r: "Esto es lo que hay en la tienda, por material (no todo está todavía en el catálogo de la página):\n\n{materiales}\n\nLas tallas, los colores y el precio de cada prenda te los confirmamos por [WhatsApp](wsp:Hola Angie's Secret 👋 Quería consultar por: )." },
   { id: "ninos", cat: "productos", p: "¿Qué tienen para niñas y niños?", claves: "niños niñas niño niña infantil hijo hija colegio escolar",
-    r: "Además de la ropa para niños del catálogo (poleras, shorts y conjuntos), en la tienda tenemos {ninos}. Pregúntanos por tallas y colores por [WhatsApp](wsp:Hola Angie's Secret 👋 Busco para mi hijo o hija: )." },
+    r: "Además de lo que está en la sección Niños del catálogo, en la tienda tenemos {ninos}. Pregúntanos por tallas y colores por [WhatsApp](wsp:Hola Angie's Secret 👋 Busco para mi hijo o hija: )." },
 
   { id: "envios", cat: "envios", p: "¿Hacen envíos? ¿Cuánto cuestan?", claves: "envio envios despacho despachan regiones domicilio costo envio delivery",
     r: "Sí, enviamos a todo Chile. El envío tiene un costo adicional que depende de la comuna o región de destino: te lo informamos por WhatsApp, junto con el total, antes de que pagues. Si retiras en la tienda, no pagas envío." },

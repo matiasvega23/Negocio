@@ -4,7 +4,7 @@
    No pide ni guarda nombres, teléfonos ni datos de clientas. */
 (() => {
   "use strict";
-  const VERSION = "Versión 3.4 · noviembre 2026";
+  const VERSION = "Versión 3.5 · noviembre 2026";
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -66,6 +66,10 @@
   if (!/^[a-z0-9]{16,32}$/.test(dispositivo)) { dispositivo = [...crypto.getRandomValues(new Uint8Array(12))].map(x => x.toString(16).padStart(2, "0")).join(""); guardarLocal("angie-caja-equipo", dispositivo); }
   let precios = leerLocal("angie-caja-precios", {});
   let nombre = leerLocal("angie-caja-nombre", "");
+  // Ajustes compartidos: rol de quien entró (dueña o ayudante), reglas del fiado y fecha del último respaldo descargado.
+  let ajustes = Object.assign({ rol: "duena", fiado_limite: 0, fiado_plazo: 30, ultimo_respaldo: null }, leerLocal("angie-caja-ajustes", {}));
+  const plazo = () => ajustes.fiado_plazo || 30;
+  const esDuena = () => ajustes.rol !== "ayudante";
   let inv = leerLocal("angie-caja-inv", { filas: [], resumen: null });
   let invMapa = {};
   const indexarInv = () => { invMapa = Object.fromEntries((inv.filas || []).map(f => [f.clave, f])); };
@@ -314,8 +318,8 @@
     if (vencen.length > 3) a.push(`<button type="button" class="alerta mal" data-ir="notas" data-filtro="recordar">${ico("campana")}<span><b>${vencen.length - 3} recordatorios más para hoy</b>Ver todos.</span>${fl}</button>`);
     const deben = fiados.filter(c => c.saldo > 0);
     if (deben.length) {
-      const total = deben.reduce((s, c) => s + c.saldo, 0), viejas = deben.filter(c => c.dias > 30).length;
-      a.push(`<button type="button" class="alerta ${viejas ? "oro" : "info"}" data-ir="fiados" data-filtro="${viejas ? "antiguas" : "deben"}">${ico("fiado")}<span><b>Te deben ${pesos(total)} (${deben.length} clienta${deben.length > 1 ? "s" : ""})</b>${viejas ? `${viejas} cuenta${viejas > 1 ? "s" : ""} con más de 30 días.` : "Toca para ver quién debe y anotar abonos."}</span>${fl}</button>`);
+      const total = deben.reduce((s, c) => s + c.saldo, 0), viejas = deben.filter(c => c.dias > plazo()).length;
+      a.push(`<button type="button" class="alerta ${viejas ? "oro" : "info"}" data-ir="fiados" data-filtro="${viejas ? "antiguas" : "deben"}">${ico("fiado")}<span><b>Te deben ${pesos(total)} (${deben.length} clienta${deben.length > 1 ? "s" : ""})</b>${viejas ? `${viejas} cuenta${viejas > 1 ? "s" : ""} pasada${viejas > 1 ? "s" : ""} del plazo de ${plazo()} días.` : "Toca para ver quién debe y anotar abonos."}</span>${fl}</button>`);
     }
     const compras = notas.filter(n => !n.hecha && (n.tipo === "comprar" || n.tipo === "falta")).length;
     if (compras) a.push(`<button type="button" class="alerta oro" data-ir="notas" data-filtro="compras">${ico("carro")}<span><b>${compras} cosa${compras > 1 ? "s" : ""} en la lista de compras</b>Ideas de compra y productos que faltan.</span>${fl}</button>`);
@@ -326,6 +330,10 @@
     if (r && !r.prendas) a.push(`<button type="button" class="alerta info" data-abrir="entrada">${ico("inventario")}<span><b>Empieza el inventario</b>Anota la mercadería que hay; después se descuenta sola con cada venta.</span>${fl}</button>`);
     const sinPrecio = productos.filter(p => !precios[p.id]).length;
     if (sinPrecio && productos.length) a.push(`<button type="button" class="alerta info" data-ir="precios">${ico("precio")}<span><b>${sinPrecio} prendas del catálogo sin precio</b>Con precio, la venta se anota más rápido y se calcula el margen.</span>${fl}</button>`);
+    if (!leerLocal("angie-caja-guia-vista", false)) a.unshift(`<button type="button" class="alerta info" data-accion="guia">${ico("nota")}<span><b>¿Primera vez? Guía rápida de 1 minuto</b>Cómo anotar una venta, la mercadería, los fiados y el cierre del día.</span>${fl}</button>`);
+    const hayDatos = (r && r.prendas) || fiados.length || notas.length || +($("#hoy-monto").dataset.valor || 0) > 0 || Object.keys(precios).length > 0;
+    const diasRespaldo = ajustes.ultimo_respaldo ? Math.round((Date.parse(hoyF) - Date.parse(ajustes.ultimo_respaldo)) / 864e5) : null;
+    if (esDuena() && hayDatos && (diasRespaldo === null || diasRespaldo >= 7)) a.push(`<button type="button" class="alerta info" data-accion="respaldo">${ico("descargar")}<span><b>Descarga el respaldo de la semana</b>${diasRespaldo === null ? "Todavía no hay una copia en el computador." : `La última copia es de hace ${diasRespaldo} días.`} Toca para guardarla.</span>${fl}</button>`);
     if (promptInstalar && !instalada()) a.unshift(`<button type="button" class="alerta info" data-accion="instalar">${ico("instalar")}<span><b>Instala la app en este celular</b>Queda con el ícono AS, como cualquier app.</span>${fl}</button>`);
     $("#alertas").innerHTML = a.join("");
     const bajo = r ? r.bajo_minimo + r.negativos : 0;
@@ -336,6 +344,8 @@
     const b = e.target.closest("[data-accion]"); if (!b) return;
     if (b.dataset.accion === "enviar") enviarCola();
     if (b.dataset.accion === "instalar") instalar();
+    if (b.dataset.accion === "guia") hojaGuia();
+    if (b.dataset.accion === "respaldo") hojaRespaldo();
   });
 
   function tarjetaVenta(v, pendiente, i = 0) {
@@ -488,7 +498,9 @@
     if (esFiado) {
       const ab = Math.min(m.total, Math.max(0, Math.round(+$("#fiado-abono").value || 0)));
       const previo = fiadoElegida ? fiadoElegida.saldo : (fiados.find(c => norm(c.nombre) === norm($("#fiado-cliente").value)) || {}).saldo || 0;
-      $("#fiado-ayuda").textContent = $("#fiado-cliente").value.trim() ? `Queda debiendo ${pesos(m.total - ab)} por esta compra${previo ? `; con lo anterior, ${pesos(previo + m.total - ab)} en total` : ""}.` : "";
+      const deuda = previo + m.total - ab, pasa = ajustes.fiado_limite > 0 && deuda > ajustes.fiado_limite;
+      $("#fiado-ayuda").textContent = $("#fiado-cliente").value.trim() ? `Queda debiendo ${pesos(m.total - ab)} por esta compra${previo ? `; con lo anterior, ${pesos(deuda)} en total` : ""}.${pasa ? ` Ojo: pasa tu límite de fiado de ${pesos(ajustes.fiado_limite)}.` : ""}` : "";
+      $("#fiado-ayuda").classList.toggle("alerta-texto", pasa);
     }
     $("#burbuja-venta").hidden = !u; $("#burbuja-venta").textContent = u;
   }
@@ -703,7 +715,7 @@
       const { movimientos } = await api("GET", { accion: "movimientos", desde: sumarDias(hoy, -29), hasta: hoy });
       $("#hoja-cuerpo").innerHTML = movimientos.length ? movimientos.slice().reverse().slice(0, 300).map(m => {
         const x = invMapa[m.clave];
-        return `<div class="mov"><span>${esc(x ? x.descripcion + (x.talla ? " · " + x.talla : "") : m.clave)}<small>${esc(TIPOS[m.tipo] || m.tipo)} · ${esc(fechaCorta(m.fecha))} ${esc(m.hora)}${m.proveedor ? " · " + esc(m.proveedor) : ""}${m.nota ? " · " + esc(m.nota) : ""}</small></span><b class="${m.cantidad > 0 ? "mas" : "menos"}">${m.cantidad > 0 ? "+" : ""}${m.cantidad}</b></div>`;
+        return `<div class="mov"><span>${esc(x ? x.descripcion + (x.talla ? " · " + x.talla : "") : m.clave)}<small>${esc(TIPOS[m.tipo] || m.tipo)} · ${esc(fechaCorta(m.fecha))} ${esc((m.hora || "").slice(0, 5))}${m.proveedor ? " · " + esc(m.proveedor) : ""}${m.nota ? " · " + esc(m.nota) : ""}</small></span><b class="${m.cantidad > 0 ? "mas" : "menos"}">${m.cantidad > 0 ? "+" : ""}${m.cantidad}</b></div>`;
       }).join("") : `<p class="ayuda">Sin movimientos en los últimos 30 días.</p>`;
     } catch (e) { cerrarHoja(); fallo(e, "No se pudieron cargar los movimientos"); }
   });
@@ -807,7 +819,7 @@
     $("#lista-precios").innerHTML = lista.map(p => {
       const costo = costoProducto(p.id), pr = precios[p.id] && precios[p.id].precio;
       const margen = pr && costo ? Math.round(100 * (pr - costo) / pr) : null;
-      return `<div class="precio-fila"><div><b>${esc(p.n)}</b><small>${pr ? `Guardado el ${esc(precios[p.id].fecha)}` : "Sin precio"}${costo ? ` · costo ${pesos(costo)}` : ""}${margen !== null ? ` · <span class="etq ${margen < 25 ? "rojo" : "verde"}">margen ${margen}%</span>` : ""}</small></div><input type="number" inputmode="numeric" min="1" step="1" data-producto="${esc(p.id)}" value="${pr || ""}" aria-label="Precio de ${esc(p.n)}" placeholder="$"></div>`;
+      return `<div class="precio-fila"><div><b>${esc(p.n)}</b><small>${pr ? `Guardado el ${esc(fechaCorta(precios[p.id].fecha))}` : "Sin precio"}${costo ? ` · costo ${pesos(costo)}` : ""}${margen !== null ? ` · <span class="etq ${margen < 25 ? "rojo" : "verde"}">margen ${margen}%</span>` : ""}</small></div><input type="number" inputmode="numeric" min="1" step="1" data-producto="${esc(p.id)}" value="${pr || ""}" aria-label="Precio de ${esc(p.n)}" placeholder="$"></div>`;
     }).join("") + (lista.length ? "" : `<p class="ayuda">No hay prendas con esa búsqueda.</p>`) + (lista.length === 60 ? `<p class="ayuda">Se muestran las primeras 60: busca para encontrar otras.</p>` : "");
   }
   $("#buscar-precio").addEventListener("input", pintarPrecios);
@@ -1054,11 +1066,78 @@
     finally { revisando = false; }
   }
   async function traerAjustes() {
-    try { const d = await api("GET", { accion: "ajustes" }); nombre = d.nombre || ""; guardarLocal("angie-caja-nombre", nombre); if (despliegueCargado === null) despliegueCargado = d.despliegue; }
-    catch (e) { /* se usa el nombre guardado en el celular */ }
-    $("#menu-nombre").textContent = nombre ? `La app te saluda: "${nombre}"` : "Cómo te saluda la app";
-    if (vistaActual === "inicio") saludo();
+    try {
+      const d = await api("GET", { accion: "ajustes" }); nombre = d.nombre || ""; guardarLocal("angie-caja-nombre", nombre); if (despliegueCargado === null) despliegueCargado = d.despliegue;
+      ajustes = { rol: d.rol || "duena", fiado_limite: d.fiado_limite || 0, fiado_plazo: d.fiado_plazo || 30, ultimo_respaldo: d.ultimo_respaldo || null }; guardarLocal("angie-caja-ajustes", ajustes);
+    }
+    catch (e) { /* se usa lo guardado en el celular */ }
+    pintarAjustes();
+    if (vistaActual === "inicio") { saludo(); pintarAlertas(); }
+    if (vistaActual === "fiados") pintarFiados();
   }
+  function pintarAjustes() {
+    $("#menu-nombre").textContent = nombre ? `La app te saluda: "${nombre}"` : "Cómo te saluda la app";
+    $("#menu-reglas").textContent = `${ajustes.fiado_limite ? `Hasta ${pesos(ajustes.fiado_limite)}` : "Sin límite"} · plazo ${plazo()} días`;
+    $("#menu-respaldo").textContent = ajustes.ultimo_respaldo ? `Última copia: ${fechaCorta(ajustes.ultimo_respaldo)}` : "Todavía no hay copia en el computador";
+    const chip = $('#filtro-fiados [data-valor="antiguas"]'); if (chip) chip.textContent = `Más de ${plazo()} días`;
+    document.querySelectorAll("[data-solo-duena]").forEach(el => { el.hidden = !esDuena(); });
+    $("#rol").textContent = esDuena() ? "" : "Entraste como ayudante: no puedes borrar, corregir stock, cambiar precios ni descargar. ";
+  }
+
+  // Reglas del fiado (decisión de la dueña): hasta cuánto puede deber una clienta y en cuántos días se espera el pago.
+  $("#ver-reglas-fiado").addEventListener("click", () => abrirHoja("Reglas del fiado", `
+    <p class="ayuda">Ayudan a no perder plata: la app avisa al vender si una clienta pasa el límite y marca las cuentas que pasan el plazo. No bloquean nada: la decisión siempre es tuya.</p>
+    <div class="campo"><label for="regla-limite">Límite por clienta (en pesos; 0 = sin límite)</label><input id="regla-limite" type="number" inputmode="numeric" min="0" step="1000" value="${ajustes.fiado_limite || 0}"></div>
+    <div class="campo"><label for="regla-plazo">Plazo para pagar (días)</label><input id="regla-plazo" type="number" inputmode="numeric" min="1" max="365" value="${plazo()}"></div>
+    <p class="ayuda">Sugerencia para partir: un límite parecido a una compra grande normal y un plazo de 30 días; para las clientas que pagan después de un viaje, conversa el plazo al fiar y anótalo en la nota de su cuenta.</p>
+    <button type="button" class="boton boton-principal" id="guardar-reglas">Guardar</button>`, c => {
+    c.onclick = async e => {
+      if (!e.target.closest("#guardar-reglas")) return;
+      const limite = Math.max(0, Math.round(+c.querySelector("#regla-limite").value || 0)), pl = Math.round(+c.querySelector("#regla-plazo").value || 0);
+      if (pl < 1 || pl > 365) { aviso("El plazo va de 1 a 365 días."); return; }
+      try { const d = await api("POST", null, { accion: "ajustes", fiado_limite: limite, fiado_plazo: pl }); ajustes.fiado_limite = d.fiado_limite; ajustes.fiado_plazo = d.fiado_plazo; guardarLocal("angie-caja-ajustes", ajustes); cerrarHoja(); pintarAjustes(); aviso("Reglas guardadas."); }
+      catch (err) { fallo(err, "No se guardaron las reglas"); }
+    };
+  }));
+
+  // Respaldo: copia completa en un archivo para guardar en el computador de la tienda (fuera de Netlify).
+  function hojaRespaldo() {
+    abrirHoja("Respaldo de los datos", `
+      <p class="ayuda">Descarga una copia de todo (ventas de los últimos 90 días, inventario, fiados, notas y precios) en un archivo. Guárdalo en la carpeta de la tienda del computador, no lo compartas: tiene los nombres de las clientas con fiado.</p>
+      <p class="ayuda">Además, cada semana se guarda sola una copia en el servidor (se conservan las últimas 8).</p>
+      <button type="button" class="boton boton-principal" id="bajar-respaldo"><svg class="ico"><use href="#i-descargar"/></svg> Descargar respaldo</button>`, c => {
+      c.onclick = async e => {
+        const b = e.target.closest("#bajar-respaldo"); if (!b) return;
+        b.disabled = true;
+        try {
+          const d = await api("GET", { accion: "respaldo" });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: "application/json" }));
+          a.download = `respaldo-caja-${hoyChile().fecha}.json`; document.body.appendChild(a); a.click();
+          setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+          ajustes.ultimo_respaldo = hoyChile().fecha; guardarLocal("angie-caja-ajustes", ajustes); pintarAjustes(); pintarAlertas();
+          cerrarHoja(); aviso("Respaldo descargado. Guárdalo en la carpeta de la tienda.");
+        } catch (err) { b.disabled = false; fallo(err, "No se pudo descargar"); }
+      };
+    });
+  }
+  $("#respaldo").addEventListener("click", hojaRespaldo);
+
+  // Guía rápida: lo esencial en 1 minuto (también aparece la primera vez en Inicio).
+  function hojaGuia() {
+    guardarLocal("angie-caja-guia-vista", true); pintarAlertas();
+    abrirHoja("Guía rápida", `
+      <ol class="pasos-instalar">
+        <li><b>Cada venta:</b> Inicio → <b>Nueva venta</b> → busca la prenda → talla y cantidad con − y + → cómo pagó → <b>Cobrar</b>. Si no hay internet, la venta queda en el celular y se envía sola después.</li>
+        <li><b>Llegó mercadería:</b> anota prenda, tallas, cantidades y lo que te costó cada una. El stock se descuenta solo con cada venta.</li>
+        <li><b>Fiado:</b> al vender elige <b>Fiado</b> y escribe el nombre de la clienta (y lo que pagó al llevársela, si pagó algo). Cuando te abone, ve a <b>Fiados</b>, toca su nombre y anota el abono.</li>
+        <li><b>Notas:</b> recordatorios con fecha, ideas de compra y lo que falta. La lista de compras se puede enviar por WhatsApp.</li>
+        <li><b>Cierre del día:</b> revisa el total, cuántas personas se fueron sin atender y los WhatsApp sin responder.</li>
+        <li><b>Atrás</b> o tocar fuera no borra lo que estás anotando: la app pregunta antes de cerrar.</li>
+      </ol>
+      <p class="ayuda">Todo lo que anotas se ve al tiro en los otros celulares de la familia.</p>`);
+  }
+  $("#ver-guia").addEventListener("click", hojaGuia);
   $("#ver-nombre").addEventListener("click", () => abrirHoja("Nombre para el saludo", `
     <p class="ayuda">Así te saluda la app en Inicio. Se guarda en el servidor y se ve en todos los celulares de la familia.</p>
     <div class="campo"><label for="nombre-saludo">Nombre</label><input id="nombre-saludo" type="text" maxlength="30" value="${esc(nombre)}" placeholder="Ej: Tía China"></div>
@@ -1096,7 +1175,7 @@
       <li>Si se pierde un celular: cambien la clave CLAVE_CAJA en Netlify y todas las sesiones dejan de servir.</li>
     </ol>`));
   $("#salir").addEventListener("click", () => {
-    try { ["angie-caja-sesion", "angie-caja-precios", "angie-caja-inv", "angie-caja-notas", "angie-caja-nombre", "angie-caja-fiados"].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+    try { ["angie-caja-sesion", "angie-caja-precios", "angie-caja-inv", "angie-caja-notas", "angie-caja-nombre", "angie-caja-fiados", "angie-caja-ajustes"].forEach(k => localStorage.removeItem(k)); } catch (e) {}
     sesion = ""; nombre = ""; notas = []; fiados = []; inv = { filas: [], resumen: null }; indexarInv(); pedirClave("Sesión cerrada en este celular.");
   });
   $("#version").textContent = VERSION;
@@ -1125,15 +1204,15 @@
     const cobradoMes = fiados.reduce((s, c) => s + c.movimientos.filter(m => m.tipo === "abono" && m.fecha.startsWith(mes)).reduce((a, m) => a + m.monto, 0), 0);
     $("#cifras-fiados").innerHTML = cifra(pesos(deben.reduce((s, c) => s + c.saldo, 0)), "por cobrar", "destacada") + cifra(deben.length, deben.length === 1 ? "clienta debe" : "clientas deben", "", 1) + cifra(pesos(cobradoMes), "abonado este mes", "", 2);
     const q = norm($("#buscar-fiado").value), f = filtroFiados();
-    const lista = fiados.filter(c => (!q || norm(c.nombre + " " + (c.nota || "")).includes(q)) && (f === "todas" || (f === "deben" && c.saldo > 0) || (f === "antiguas" && c.saldo > 0 && c.dias > 30) || (f === "aldia" && c.saldo <= 0)))
+    const lista = fiados.filter(c => (!q || norm(c.nombre + " " + (c.nota || "")).includes(q)) && (f === "todas" || (f === "deben" && c.saldo > 0) || (f === "antiguas" && c.saldo > 0 && c.dias > plazo()) || (f === "aldia" && c.saldo <= 0)))
       .sort((a, b) => (b.saldo > 0) - (a.saldo > 0) || b.dias - a.dias || b.saldo - a.saldo || a.nombre.localeCompare(b.nombre));
     $("#lista-fiados").innerHTML = lista.map((c, i) => {
       const meta = [];
-      if (c.saldo > 0) meta.push(`<span class="etq ${c.dias > 60 ? "rojo" : c.dias > 30 ? "oro" : ""}">${c.dias ? `debe hace ${c.dias} día${c.dias > 1 ? "s" : ""}` : "desde hoy"}</span>`);
+      if (c.saldo > 0) meta.push(`<span class="etq ${c.dias > 2 * plazo() ? "rojo" : c.dias > plazo() ? "oro" : ""}">${c.dias ? `debe hace ${c.dias} día${c.dias > 1 ? "s" : ""}` : "desde hoy"}</span>`);
       if (c.ultimo_abono) meta.push(`<span class="etq verde">último abono ${esc(fechaCorta(c.ultimo_abono))}</span>`);
       if (c.nota) meta.push(`<span class="etq">${esc(c.nota)}</span>`);
       const pct = c.cargado ? Math.round(100 * c.abonado / c.cargado) : 0;
-      return `<button type="button" class="cuenta ${c.saldo <= 0 ? "aldia" : c.dias > 30 ? "vieja" : ""}" data-cid="${esc(c.id)}" style="animation-delay:${Math.min(i, 12) * 25}ms">
+      return `<button type="button" class="cuenta ${c.saldo <= 0 ? "aldia" : c.dias > plazo() ? "vieja" : ""}" data-cid="${esc(c.id)}" style="animation-delay:${Math.min(i, 12) * 25}ms">
         <div class="cuenta-info"><b>${esc(c.nombre)}</b><div class="meta">${meta.join("")}</div>${c.cargado ? `<div class="barra-stock"><i style="width:${Math.max(3, pct)}%"></i></div>` : ""}</div>
         <div class="cuenta-saldo"><b>${c.saldo > 0 ? pesos(c.saldo) : "Al día"}</b><span>${c.saldo > 0 ? "debe" : c.cargado ? "pagado" : "sin deuda"}</span></div></button>`;
     }).join("") || `<div class="vacio"><img src="/caja/monograma.svg" alt="" width="56" height="56"><p>${fiados.length ? "Nadie en este filtro." : "Aquí se anota quién se lleva ropa fiada y cuánto va abonando."}</p>${fiados.length ? "" : `<button type="button" class="boton boton-principal" id="primer-fiado">Anotar un fiado</button>`}</div>`;
@@ -1296,6 +1375,7 @@
       $("#clave").value = "";
       if (!r.ok || !d.sesion) throw new ErrorClave(d.error || "No se pudo entrar.");
       sesion = d.sesion; guardarLocal("angie-caja-sesion", sesion);
+      ajustes.rol = d.rol || "duena"; guardarLocal("angie-caja-ajustes", ajustes);
       vibrar(20); arrancar();
     } catch (err) {
       vibrar([30, 40, 30]);

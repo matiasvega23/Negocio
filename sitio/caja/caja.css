@@ -393,3 +393,6 @@ textarea:focus { border-color: var(--frambuesa-clara); box-shadow: 0 0 0 3px var
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* 3.5: aviso cuando una venta fiada pasa el límite de la dueña */
+.alerta-texto { color: var(--mal); font-weight: 600; }

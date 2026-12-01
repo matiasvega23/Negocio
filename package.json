@@ -4,6 +4,6 @@
   "description": "Sitio de Angie's Secret. Las funciones del servidor (netlify/functions) usan Netlify Blobs.",
   "type": "module",
   "dependencies": {
-    "@netlify/blobs": "^8.1.0"
+    "@netlify/blobs": "^10.7.8"
   }
 }
