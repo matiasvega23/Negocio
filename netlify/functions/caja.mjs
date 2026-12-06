@@ -25,6 +25,7 @@ import { ambiente, json, leerJson, ahoraChile, sumarDias, alertar, azar } from "
 
 const CANALES = ["tienda", "whatsapp", "pagina", "instagram", "facebook", "otro"];
 const MEDIOS = ["efectivo", "debito", "credito", "transferencia", "fiado", "otro"];
+const MEDIOS_ABONO = ["efectivo", "debito", "credito", "transferencia", "otro"];
 const DESCUENTOS = ["ninguno", "bienvenida", "otro"];
 const CONTADORES = ["se_fueron", "wsp_sin_responder"];
 const fechaValida = f => typeof f === "string" && /^\d{4}-\d{2}-\d{2}$/.test(f) && !isNaN(Date.parse(f + "T12:00:00Z"));
@@ -114,7 +115,7 @@ function limpiarVenta(v) {
     items: v.items.map(it => ({ producto: it.producto || null, descripcion: texto(it.descripcion, 80), talla: textoTalla(it.talla), cantidad: it.cantidad, precio: it.precio })),
     descuento_tipo: v.descuento_tipo, descuento: v.descuento, envio: v.envio,
     envoltorio: !!v.envoltorio, boleta: !!v.boleta, nota: texto(v.nota, 140),
-    ...(v.medio === "fiado" ? { fiado: { cliente: idCliente(v.fiado.cliente) ? v.fiado.cliente : null, nombre: texto(v.fiado.nombre, 40), abono: v.fiado.abono || 0 } } : {})
+    ...(v.medio === "fiado" ? { fiado: { cliente: idCliente(v.fiado.cliente) ? v.fiado.cliente : null, nombre: texto(v.fiado.nombre, 40), abono: v.fiado.abono || 0, ...(MEDIOS_ABONO.includes(v.fiado.abono_medio) ? { abono_medio: v.fiado.abono_medio } : {}) } } : {})
   };
 }
 
@@ -180,6 +181,51 @@ async function ventaEnDia(store, amb, v, quitar) {
   });
 }
 
+// ---------- Códigos de barras ----------
+// La primera vez que se lee el código de una etiqueta, la dueña elige a qué prenda y talla corresponde; desde ahí la app la
+// reconoce sola. Documento codigos/{amb}: { "7801234567890": { producto, descripcion, talla, fecha } } (máximo 3.000).
+const codigoValido = c => typeof c === "string" && /^[0-9A-Za-z.\-]{4,40}$/.test(c);
+
+// ---------- Cuadre de caja (cierre del día) ----------
+// Compara lo que hay de verdad (efectivo contado y total de débito de la máquina) con lo anotado en la app ese día:
+// ventas en efectivo o débito (con envío) y abonos de fiados pagados en efectivo o débito.
+// Efectivo esperado = con cuánto partió la caja + ventas y abonos en efectivo − salidas (gastos o retiros del día).
+async function esperadoCuadre(store, amb, fecha) {
+  const ventas = await ventasEntre(store, amb, fecha, fecha);
+  const e = { ventas_efectivo: 0, n_efectivo: 0, ventas_debito: 0, n_debito: 0, abonos_efectivo: 0, abonos_debito: 0, abonos_sin_medio: 0, n_ventas: ventas.length };
+  for (const v of ventas) {
+    const cobrado = v.items.reduce((s, it) => s + it.cantidad * it.precio, 0) - v.descuento + (v.envio || 0);
+    if (v.medio === "efectivo") { e.ventas_efectivo += cobrado; e.n_efectivo++; }
+    if (v.medio === "debito") { e.ventas_debito += cobrado; e.n_debito++; }
+  }
+  const fiados = await leerFiados(store, amb);
+  for (const c of Object.values(fiados)) for (const m of c.movimientos) {
+    if (m.tipo !== "abono" || m.fecha !== fecha) continue;
+    if (m.medio === "efectivo") e.abonos_efectivo += m.monto;
+    else if (m.medio === "debito") e.abonos_debito += m.monto;
+    else if (!m.medio) e.abonos_sin_medio += m.monto;
+  }
+  return e;
+}
+function calcularCuadre(e, d) {
+  const debe_efectivo = d.fondo + e.ventas_efectivo + e.abonos_efectivo - d.salidas;
+  const debe_debito = e.ventas_debito + e.abonos_debito;
+  // En Chile los pagos en efectivo se redondean a la decena: se acepta hasta $10 por venta en efectivo.
+  const tolerancia = 10 * e.n_efectivo;
+  const r = { debe_efectivo, dif_efectivo: d.efectivo_contado - debe_efectivo, tolerancia };
+  r.efectivo_cuadra = Math.abs(r.dif_efectivo) <= tolerancia;
+  if (d.debito_maquina != null) { r.debe_debito = debe_debito; r.dif_debito = d.debito_maquina - debe_debito; r.debito_cuadra = r.dif_debito === 0; }
+  return r;
+}
+async function cuadresEntre(store, amb, desde, hasta) {
+  const lista = [];
+  for (let f = desde; f <= hasta; f = sumarDias(f, 1)) {
+    const c = await store.get(`cuadre/${amb}/${f}`, { type: "json" });
+    if (c) lista.push(c.__doc ? c.datos : c);
+  }
+  return lista;
+}
+
 // ---------- Fiados (cuentas por cobrar) ----------
 // Un documento con las clientas que deben: solo nombre o apodo y una nota corta (sin teléfono, RUT ni dirección).
 // Cada cuenta es una lista de movimientos: "cargo" (lo que se llevó fiado) y "abono" (lo que fue pagando). Saldo = cargos − abonos.
@@ -215,7 +261,7 @@ async function fiadoPorVentaUnaVez(store, amb, v, disp) {
   const total = v.items.reduce((s, it) => s + it.cantidad * it.precio, 0) - v.descuento + v.envio;
   const resumen = v.items.map(it => `${it.cantidad} ${it.descripcion}${it.talla ? " " + it.talla : ""}`).join(", ").slice(0, 80);
   c.movimientos.push({ id: `v${v.id}`.slice(0, 24), tipo: "cargo", monto: total, fecha: v.fecha, hora: v.hora, detalle: resumen, venta: v.id, dispositivo: disp });
-  if (v.fiado.abono > 0) c.movimientos.push({ id: `a${v.id}`.slice(0, 24), tipo: "abono", monto: Math.min(v.fiado.abono, total), fecha: v.fecha, hora: v.hora, detalle: "Pagó al llevarse la ropa", venta: v.id, dispositivo: disp });
+  if (v.fiado.abono > 0) c.movimientos.push({ id: `a${v.id}`.slice(0, 24), tipo: "abono", monto: Math.min(v.fiado.abono, total), fecha: v.fecha, hora: v.hora, detalle: "Pagó al llevarse la ropa", ...(v.fiado.abono_medio ? { medio: v.fiado.abono_medio } : {}), venta: v.id, dispositivo: disp });
   await escribirDoc(store, `fiados/${amb}`, fiados);
   return c.id;
 }
@@ -402,7 +448,7 @@ export default async (req, context) => {
   if (!sesion) return fallo("La sesión no es válida. Vuelve a escribir la clave.");
   const disp = sesion.d;
   const rol = sesion.r === "ayudante" ? "ayudante" : "duena";
-  const SOLO_DUENA = ["borrar", "exportar", "respaldo", "fiado_borrar_mov", "fiado_borrar_cliente", "quitar_inventario", "ajuste", "ajustes", "precio"];
+  const SOLO_DUENA = ["borrar", "exportar", "respaldo", "fiado_borrar_mov", "fiado_borrar_cliente", "quitar_inventario", "ajuste", "ajustes", "precio", "borrar_codigo"];
   const soloDuena = accion => rol === "ayudante" && SOLO_DUENA.includes(accion);
   const negado = () => json({ error: "Esta acción solo la puede hacer la dueña." }, 403);
 
@@ -414,19 +460,21 @@ export default async (req, context) => {
     if (accion === "ajustes") {
       const a = await leerDoc(store, `ajustes/${amb}`);
       const nombre = a.nombre != null ? a.nombre : texto(leerVar("NOMBRE_SALUDO"), 30);
-      return json({ nombre, despliegue, rol, fiado_limite: a.fiado_limite || 0, fiado_plazo: a.fiado_plazo || 30, ultimo_respaldo: a.ultimo_respaldo || null });
+      return json({ nombre, despliegue, rol, fiado_limite: a.fiado_limite || 0, fiado_plazo: a.fiado_plazo || 30, ultimo_respaldo: a.ultimo_respaldo || null, meta_dia: a.meta_dia || 0 });
     }
     if (accion === "respaldo") {
       // Copia completa para guardar en el computador (incluye nombres de Fiados: avisa por correo).
       const ventas = await ventasEntre(store, amb, sumarDias(hoy, -89), hoy);
       const copia = { generado: new Date().toISOString(), ambiente: amb, ventas_90_dias: ventas, contadores_90_dias: await contadoresEntre(store, amb, sumarDias(hoy, -89), hoy),
-        inventario: await leerInv(store, amb), fiados: await leerFiados(store, amb), notas: await leerDoc(store, `notas/${amb}`), precios: await leerDoc(store, `precios/${amb}`) };
+        cuadres_90_dias: await cuadresEntre(store, amb, sumarDias(hoy, -89), hoy),
+        inventario: await leerInv(store, amb), fiados: await leerFiados(store, amb), notas: await leerDoc(store, `notas/${amb}`), precios: await leerDoc(store, `precios/${amb}`), codigos: await leerDoc(store, `codigos/${amb}`) };
       await conReintentos(async () => { const a = await leerDoc(store, `ajustes/${amb}`); a.ultimo_respaldo = hoy; await escribirDoc(store, `ajustes/${amb}`, a); });
       await auditar(store, amb, "respaldo", disp, "");
       await alertar(vigia, req, "caja-respaldo", `Se descargó un respaldo completo de la Caja (${equipo(req)}). Si no fueron ustedes, cambien CLAVE_CAJA en Netlify y vuelvan a publicar la app.`);
       return json(copia);
     }
     if (accion === "precios") return json({ precios: await leerDoc(store, `precios/${amb}`) });
+    if (accion === "codigos") return json({ codigos: await leerDoc(store, `codigos/${amb}`) });
     if (accion === "fiados") {
       const fiados = await leerFiados(store, amb);
       if (url.searchParams.get("exportar") === "1") {
@@ -447,8 +495,30 @@ export default async (req, context) => {
     if ((Date.parse(hasta) - Date.parse(desde)) / 864e5 > 92) return json({ error: "El período máximo es de 3 meses." }, 400);
     const ventas = await ventasEntre(store, amb, desde, hasta);
     const contadores = await contadoresEntre(store, amb, desde, hasta);
-    if (accion === "dia") return json({ ambiente: amb, fecha: desde, ventas, contador: contadores[desde] || { se_fueron: 0, wsp_sin_responder: 0 }, resumen: resumir(ventas, contadores, desde, hasta) });
-    if (accion === "resumen") return json({ ambiente: amb, resumen: resumir(ventas, contadores, desde, hasta) });
+    if (accion === "dia") {
+      const cu = await store.get(`cuadre/${amb}/${desde}`, { type: "json" });
+      return json({ ambiente: amb, fecha: desde, ventas, contador: contadores[desde] || { se_fueron: 0, wsp_sin_responder: 0 }, cuadre: cu ? (cu.__doc ? cu.datos : cu) : null, resumen: resumir(ventas, contadores, desde, hasta) });
+    }
+    if (accion === "cuadre") {
+      // Lo anotado del día y el último cuadre guardado; el fondo sugerido es el del último cuadre de los 7 días anteriores.
+      const cu = await store.get(`cuadre/${amb}/${desde}`, { type: "json" });
+      let fondo_sugerido = 0;
+      for (let f = sumarDias(desde, -1); f >= sumarDias(desde, -7); f = sumarDias(f, -1)) {
+        const p = await store.get(`cuadre/${amb}/${f}`, { type: "json" });
+        if (p) { fondo_sugerido = (p.__doc ? p.datos : p).deja_para_manana ?? (p.__doc ? p.datos : p).fondo ?? 0; break; }
+      }
+      return json({ fecha: desde, esperado: await esperadoCuadre(store, amb, desde), guardado: cu ? (cu.__doc ? cu.datos : cu) : null, fondo_sugerido });
+    }
+    if (accion === "resumen") {
+      const res = { ambiente: amb, resumen: resumir(ventas, contadores, desde, hasta) };
+      if (url.searchParams.get("cuadres") === "1") {
+        const cs = await cuadresEntre(store, amb, desde, hasta);
+        res.cuadres = { dias: cs.length, cuadrados: cs.filter(c => c.resultado.efectivo_cuadra && c.resultado.debito_cuadra !== false).length,
+          dif_efectivo: cs.reduce((s, c) => s + c.resultado.dif_efectivo, 0), dif_debito: cs.reduce((s, c) => s + (c.resultado.dif_debito || 0), 0),
+          lista: cs.map(c => ({ fecha: c.fecha, dif_efectivo: c.resultado.dif_efectivo, efectivo_cuadra: c.resultado.efectivo_cuadra, dif_debito: c.resultado.dif_debito ?? null, debito_cuadra: c.resultado.debito_cuadra ?? null })) };
+      }
+      return json(res);
+    }
     if (accion === "movimientos") return json({ ambiente: amb, movimientos: await movimientosEntre(store, amb, desde, hasta) });
     if (accion === "exportar") {
       await auditar(store, amb, "exportar", disp, `${desde} a ${hasta}`);
@@ -491,14 +561,16 @@ export default async (req, context) => {
     // Nombre para el saludo (queda en el servidor, no en el código público) y reglas del fiado.
     if (datos.fiado_limite != null && !entero(datos.fiado_limite, 0, 5000000)) return json({ error: "Límite inválido." }, 400);
     if (datos.fiado_plazo != null && !entero(datos.fiado_plazo, 1, 365)) return json({ error: "Plazo inválido (1 a 365 días)." }, 400);
+    if (datos.meta_dia != null && !entero(datos.meta_dia, 0, 50000000)) return json({ error: "Meta inválida." }, 400);
     const a = await leerDoc(store, `ajustes/${amb}`);
     if (datos.nombre != null) a.nombre = texto(datos.nombre, 30);
     if (datos.fiado_limite != null) a.fiado_limite = datos.fiado_limite;
     if (datos.fiado_plazo != null) a.fiado_plazo = datos.fiado_plazo;
+    if (datos.meta_dia != null) a.meta_dia = datos.meta_dia;
     a.cambiado = new Date().toISOString();
     await escribirDoc(store, `ajustes/${amb}`, a);
     await auditar(store, amb, "ajustes", disp, Object.keys(datos).filter(x => x !== "accion").join(","));
-    await marcarCambio(); return json({ ok: true, nombre: a.nombre, fiado_limite: a.fiado_limite || 0, fiado_plazo: a.fiado_plazo || 30 });
+    await marcarCambio(); return json({ ok: true, nombre: a.nombre, fiado_limite: a.fiado_limite || 0, fiado_plazo: a.fiado_plazo || 30, meta_dia: a.meta_dia || 0 });
   }
 
   if (datos.accion === "venta") {
@@ -556,6 +628,53 @@ export default async (req, context) => {
     await store.setJSON(kB, { n });
     if (n >= AVISO_BORRADOS) await alertar(vigia, req, "caja-borrados", `Hoy se borraron ${n} ventas en la Caja (${equipo(req)}). Están en la papelera y se pueden recuperar. Si no fueron ustedes, cambien CLAVE_CAJA en Netlify y vuelvan a publicar la app.`);
     await marcarCambio(); return json({ ok: true });
+  }
+
+  if (datos.accion === "codigo") {
+    const c = datos.codigo || {};
+    if (!codigoValido(c.codigo)) return json({ error: "Código inválido." }, 400);
+    if (c.producto != null && !idProducto(c.producto)) return json({ error: "Prenda inválida." }, 400);
+    const descripcion = texto(c.descripcion, 80);
+    if (!descripcion) return json({ error: "Falta la prenda." }, 400);
+    const k = `codigos/${amb}`;
+    const cods = await leerDoc(store, k);
+    if (!cods[c.codigo] && Object.keys(cods).length >= 3000) return json({ error: "Se llegó al máximo de 3.000 códigos." }, 400);
+    if (cods[c.codigo] && rol === "ayudante") return json({ error: "Ese código ya está asociado. Solo la dueña puede cambiarlo." }, 403);
+    cods[c.codigo] = { producto: c.producto || null, descripcion, talla: textoTalla(c.talla), fecha: hoy };
+    await escribirDoc(store, k, cods);
+    await auditar(store, amb, "codigo", disp, `${c.codigo} ${descripcion}`);
+    await marcarCambio(); return json({ ok: true, codigo: cods[c.codigo] });
+  }
+
+  if (datos.accion === "borrar_codigo") {
+    if (!codigoValido(datos.codigo)) return json({ error: "Código inválido." }, 400);
+    const k = `codigos/${amb}`;
+    const cods = await leerDoc(store, k);
+    if (!cods[datos.codigo]) return json({ error: "Ese código no está asociado." }, 404);
+    delete cods[datos.codigo];
+    await escribirDoc(store, k, cods);
+    await auditar(store, amb, "borrar_codigo", disp, datos.codigo);
+    await marcarCambio(); return json({ ok: true });
+  }
+
+  if (datos.accion === "cuadre") {
+    // Guarda el cuadre del día (si se cuadra de nuevo, queda el último). El esperado lo calcula el servidor.
+    const d = datos.cuadre || {};
+    if (!fechaValida(d.fecha) || d.fecha > hoy || d.fecha < sumarDias(hoy, -7)) return json({ error: "Fecha inválida (hasta 7 días atrás)." }, 400);
+    for (const campo of ["fondo", "salidas", "efectivo_contado"]) if (!entero(d[campo], 0, 50000000)) return json({ error: "Monto inválido." }, 400);
+    if (d.debito_maquina != null && !entero(d.debito_maquina, 0, 50000000)) return json({ error: "Monto de débito inválido." }, 400);
+    if (d.deja_para_manana != null && !entero(d.deja_para_manana, 0, 50000000)) return json({ error: "Monto inválido." }, 400);
+    const esperado = await esperadoCuadre(store, amb, d.fecha);
+    const datosC = { fondo: d.fondo, salidas: d.salidas, efectivo_contado: d.efectivo_contado, debito_maquina: d.debito_maquina ?? null };
+    const resultado = calcularCuadre(esperado, datosC);
+    const k = `cuadre/${amb}/${d.fecha}`;
+    const doc = await leerDoc(store, k);
+    const veces = (doc.veces || 0) + 1;
+    for (const x of Object.keys(doc)) delete doc[x];
+    Object.assign(doc, { fecha: d.fecha, hora: ahoraChile().hora.slice(0, 5), ...datosC, deja_para_manana: d.deja_para_manana ?? null, nota: textoNota(d.nota, 140), esperado, resultado, veces, dispositivo: disp });
+    await escribirDoc(store, k, doc);
+    await auditar(store, amb, "cuadre", disp, `${d.fecha} efectivo ${resultado.dif_efectivo}${resultado.dif_debito != null ? " debito " + resultado.dif_debito : ""}`);
+    await marcarCambio(); return json({ ok: true, cuadre: doc });
   }
 
   if (datos.accion === "contador") {
@@ -665,7 +784,7 @@ export default async (req, context) => {
     if (!c) return json({ error: "Esa clienta no existe." }, 404);
     if (c.movimientos.length >= 500) return json({ error: "Esta cuenta tiene demasiados movimientos." }, 400);
     if (!c.movimientos.some(x => x.id === m.id)) {
-      c.movimientos.push({ id: m.id, tipo: m.tipo, monto: m.monto, fecha: m.fecha, hora: ahoraChile().hora, detalle: texto(m.detalle, 80), dispositivo: disp });
+      c.movimientos.push({ id: m.id, tipo: m.tipo, monto: m.monto, fecha: m.fecha, hora: ahoraChile().hora, detalle: texto(m.detalle, 80), ...(m.tipo === "abono" && MEDIOS_ABONO.includes(m.medio) ? { medio: m.medio } : {}), dispositivo: disp });
       await escribirDoc(store, `fiados/${amb}`, fiados);
       await auditar(store, amb, "fiado_" + m.tipo, disp, `${c.id} ${m.monto}`);
     }

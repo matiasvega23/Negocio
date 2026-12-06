@@ -4,7 +4,8 @@
 # X-Frame-Options y frame-ancestors: nadie puede meter el sitio dentro de otra página para engañar.
 # X-Content-Type-Options: el navegador no "adivina" tipos de archivo.
 # Referrer-Policy: al salir a WhatsApp o Google Maps, solo se informa el dominio, no la página exacta.
-# Permissions-Policy: el sitio no pide cámara, micrófono, ubicación ni pagos.
+# Permissions-Policy: el sitio no pide cámara, micrófono, ubicación ni pagos. Solo la app interna /caja/ puede pedir
+#   cámara (leer códigos de barras) y micrófono (anotar con la voz), y siempre con el permiso del celular.
 # report-uri: si el navegador bloquea algo (por ejemplo, código de otro sitio), avisa al vigía de seguridad (/api/vigia).
 /*
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests; report-uri /api/vigia
@@ -20,6 +21,7 @@
   X-Robots-Tag: noindex, nofollow
 /caja/*
   X-Robots-Tag: noindex, nofollow
+  Permissions-Policy: camera=(self), microphone=(self), geolocation=(), payment=(), usb=()
   Referrer-Policy: no-referrer
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Resource-Policy: same-origin

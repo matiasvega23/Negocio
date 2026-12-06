@@ -43,6 +43,10 @@
   <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 3 2 20h20zM12 10v4M12 17h.01"/></symbol>
   <symbol id="i-chincheta" viewBox="0 0 24 24"><path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8"/></symbol>
   <symbol id="i-fiado" viewBox="0 0 24 24"><path d="M4 6h16v12H4zM4 10h16M8 15h3"/></symbol>
+  <symbol id="i-microfono" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></symbol>
+  <symbol id="i-codigo" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M16.5 8v8"/></symbol>
+  <symbol id="i-calendario" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/></symbol>
+  <symbol id="i-meta" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></symbol>
   <symbol id="i-compartir" viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 13v7h14v-7"/></symbol>
 </svg>
 
@@ -81,6 +85,7 @@
           <div><b id="hoy-prendas">0</b><span>prendas</span></div>
           <div><b id="hoy-promedio">—</b><span>boleta prom.</span></div>
         </div>
+        <div class="hero-meta" id="hoy-meta" hidden></div>
         <div class="hero-grafico" id="grafico-semana" aria-label="Ventas de los últimos 7 días"></div>
       </div>
 
@@ -98,6 +103,7 @@
         <h2>Al cerrar el día</h2>
         <div class="contador"><span>Se fueron sin ser atendidas</span><div class="paso"><button type="button" data-contador="se_fueron" data-cambio="-1" aria-label="Restar una">−</button><b id="c-se_fueron">0</b><button type="button" data-contador="se_fueron" data-cambio="1" aria-label="Sumar una">+</button></div></div>
         <div class="contador"><span>WhatsApp sin responder</span><div class="paso"><button type="button" data-contador="wsp_sin_responder" data-cambio="-1" aria-label="Restar uno">−</button><b id="c-wsp_sin_responder">0</b><button type="button" data-contador="wsp_sin_responder" data-cambio="1" aria-label="Sumar uno">+</button></div></div>
+        <div class="cuadre-fila"><p id="cuadre-estado" class="cuadre-estado">Cuenta la plata de la caja y compárala con lo anotado.</p><button type="button" class="boton boton-principal" data-abrir="cuadre"><svg class="ico"><use href="#i-cierre"/></svg> Cuadrar la caja</button></div>
       </div>
 
       <div class="titulo-lista"><h2>Ventas de hoy</h2><small id="fecha-hoy"></small></div>
@@ -110,6 +116,7 @@
       <div class="buscador">
         <svg class="ico"><use href="#i-buscar"/></svg>
         <input id="buscar" type="search" placeholder="¿Qué se vendió? Ej: sostén, calzas, pijama" autocomplete="off" aria-label="Buscar prenda">
+        <div class="buscador-botones"><button type="button" class="boton-icono" id="voz-venta" aria-label="Anotar la venta con la voz" hidden><svg class="ico"><use href="#i-microfono"/></svg></button><button type="button" class="boton-icono" id="escanear-venta" aria-label="Leer el código de barras con la cámara"><svg class="ico"><use href="#i-codigo"/></svg></button></div>
       </div>
       <ul class="resultados" id="resultados" aria-label="Prendas encontradas"></ul>
       <div id="lineas" class="lineas" aria-live="polite"></div>
@@ -142,6 +149,7 @@
           <div class="campo"><label for="fiado-cliente">¿Quién se lo lleva fiado?</label><input id="fiado-cliente" type="text" maxlength="40" autocomplete="off" placeholder="Nombre o apodo (sin teléfono ni RUT)"></div>
           <ul class="resultados" id="fiado-sug"></ul>
           <div class="campo"><label for="fiado-abono">¿Pagó algo ahora? (opcional)</label><input id="fiado-abono" type="number" inputmode="numeric" min="0" step="1" placeholder="$0"></div>
+          <div id="bloque-abono-medio" hidden><span class="etiqueta">¿Cómo pagó lo que abonó?</span><div class="chips" id="fiado-abono-medio" role="radiogroup" aria-label="Medio del abono"><button type="button" data-valor="efectivo" aria-pressed="true">Efectivo</button><button type="button" data-valor="debito" aria-pressed="false">Débito</button><button type="button" data-valor="transferencia" aria-pressed="false">Transferencia</button><button type="button" data-valor="credito" aria-pressed="false">Crédito</button></div></div>
           <p class="ayuda" id="fiado-ayuda"></p>
         </div>
         <span class="etiqueta">Descuento</span>
@@ -214,6 +222,10 @@
         <button type="button" class="menu-fila" data-ir="fiados"><span class="accion-ico a5"><svg class="ico"><use href="#i-fiado"/></svg></span><span>Fiados<small id="menu-fiados">Quién debe y cuánto</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" data-ir="notas"><span class="accion-ico a3"><svg class="ico"><use href="#i-nota"/></svg></span><span>Notas y lista de compras<small id="menu-notas">Recordatorios, ideas de compra y lo que falta</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" data-ir="precios"><span class="accion-ico a2"><svg class="ico"><use href="#i-precio"/></svg></span><span>Precios<small id="menu-precios">Precio de venta de cada prenda</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <button type="button" class="menu-fila" data-abrir="cuadre"><span class="accion-ico a4"><svg class="ico"><use href="#i-cierre"/></svg></span><span>Cuadre de caja<small id="menu-cuadre">Efectivo y débito frente a lo anotado</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <button type="button" class="menu-fila" id="ver-meta" data-solo-duena><span class="accion-ico a1"><svg class="ico"><use href="#i-meta"/></svg></span><span>Meta de ventas<small id="menu-meta">Meta del día</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <button type="button" class="menu-fila" id="ver-calendario"><span class="accion-ico a3"><svg class="ico"><use href="#i-calendario"/></svg></span><span>Calendario de temporadas<small>Fechas que vienen y cuándo comprar</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <button type="button" class="menu-fila" id="ver-codigos"><span class="accion-ico a2"><svg class="ico"><use href="#i-codigo"/></svg></span><span>Códigos de barras<small id="menu-codigos">Prendas que la cámara reconoce</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" id="ver-reglas-fiado" data-solo-duena><span class="accion-ico a4"><svg class="ico"><use href="#i-fiado"/></svg></span><span>Reglas del fiado<small id="menu-reglas">Límite y plazo</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" id="respaldo" data-solo-duena><span class="accion-ico a2"><svg class="ico"><use href="#i-descargar"/></svg></span><span>Respaldo de los datos<small id="menu-respaldo">Copia para el computador</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" id="ver-guia"><span class="accion-ico a3"><svg class="ico"><use href="#i-nota"/></svg></span><span>Guía rápida<small>Cómo se usa, en 1 minuto</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
