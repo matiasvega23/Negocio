@@ -2,7 +2,9 @@
 // Guarda ventas, contadores del día (personas que se fueron sin ser atendidas y WhatsApp sin responder)
 // precios de lista, inventario, notas de la familia y Fiados (cuentas de clientas que pagan después).
 // De las clientas solo guarda el nombre o apodo que la dueña anota en Fiados: nunca teléfonos, RUT, correos ni direcciones.
-// Pide la clave CLAVE_CAJA (o, si no existe, CLAVE_PANEL), que la familia crea en Netlify:
+// Pide la clave CLAVE_CAJA (o, si no existe, CLAVE_PANEL), que la familia crea en Netlify.
+// Al cambiar la clave hay que volver a publicar: Netlify entrega a las funciones las variables vigentes al publicarse.
+// El cambio cierra todas las sesiones (están firmadas con la clave) y cada celular debe escribir la clave nueva una vez:
 // Project configuration > Environment variables. La clave no está en el código ni en el repositorio.
 // Los datos de la dirección de prueba van separados de los del sitio real.
 //
@@ -373,7 +375,7 @@ export default async (req, context) => {
     const kTotal = `intentos-total/${amb}/${hoy}`;
     const total = ((await store.get(kTotal, { type: "json", consistency: "strong" })) || { n: 0 }).n + 1;
     await store.setJSON(kTotal, { n: total });
-    if (total >= AVISO_FALLIDOS) await alertar(vigia, req, "caja-intentos", `${total} intentos fallidos de entrar a la Caja hoy (último: ${motivo}, desde ${equipo(req)}). Si no fueron ustedes, cambien CLAVE_CAJA en Netlify: eso cierra todas las sesiones.`);
+    if (total >= AVISO_FALLIDOS) await alertar(vigia, req, "caja-intentos", `${total} intentos fallidos de entrar a la Caja hoy (último: ${motivo}, desde ${equipo(req)}). Si no fueron ustedes, cambien CLAVE_CAJA en Netlify y vuelvan a publicar la app: eso cierra todas las sesiones.`);
     return json({ error: motivo }, 401);
   }
 
@@ -387,7 +389,7 @@ export default async (req, context) => {
     const kDisp = `dispositivos/${amb}/${datos.dispositivo}`;
     const conocido = await store.get(kDisp, { type: "json" });
     await store.setJSON(kDisp, { primera: conocido ? conocido.primera : new Date().toISOString(), ultima: new Date().toISOString(), equipo: equipo(req) });
-    if (!conocido) await alertar(vigia, req, `caja-equipo-${datos.dispositivo.slice(0, 8)}`, `Un equipo nuevo entró a la Caja: ${equipo(req)}. Si no fueron ustedes, cambien CLAVE_CAJA en Netlify de inmediato (cierra todas las sesiones).`);
+    if (!conocido) await alertar(vigia, req, `caja-equipo-${datos.dispositivo.slice(0, 8)}`, `Un equipo nuevo entró a la Caja: ${equipo(req)}. Si no fueron ustedes, cambien CLAVE_CAJA en Netlify de inmediato y vuelvan a publicar la app (cierra todas las sesiones).`);
     await auditar(store, amb, "entrar", datos.dispositivo, `${equipo(req)} (${rol})`);
     return json({ ok: true, sesion: await crearSesion(clave, datos.dispositivo, rol), dias: SESION_DIAS, rol });
   }
@@ -421,7 +423,7 @@ export default async (req, context) => {
         inventario: await leerInv(store, amb), fiados: await leerFiados(store, amb), notas: await leerDoc(store, `notas/${amb}`), precios: await leerDoc(store, `precios/${amb}`) };
       await conReintentos(async () => { const a = await leerDoc(store, `ajustes/${amb}`); a.ultimo_respaldo = hoy; await escribirDoc(store, `ajustes/${amb}`, a); });
       await auditar(store, amb, "respaldo", disp, "");
-      await alertar(vigia, req, "caja-respaldo", `Se descargó un respaldo completo de la Caja (${equipo(req)}). Si no fueron ustedes, cambien CLAVE_CAJA en Netlify.`);
+      await alertar(vigia, req, "caja-respaldo", `Se descargó un respaldo completo de la Caja (${equipo(req)}). Si no fueron ustedes, cambien CLAVE_CAJA en Netlify y vuelvan a publicar la app.`);
       return json(copia);
     }
     if (accion === "precios") return json({ precios: await leerDoc(store, `precios/${amb}`) });
@@ -429,7 +431,7 @@ export default async (req, context) => {
       const fiados = await leerFiados(store, amb);
       if (url.searchParams.get("exportar") === "1") {
         await auditar(store, amb, "exportar_fiados", disp, "");
-        await alertar(vigia, req, "caja-descarga-fiados", `Se descargó la planilla de fiados (nombres y saldos de clientas) desde la Caja (${equipo(req)}). Si no fueron ustedes, cambien CLAVE_CAJA en Netlify.`);
+        await alertar(vigia, req, "caja-descarga-fiados", `Se descargó la planilla de fiados (nombres y saldos de clientas) desde la Caja (${equipo(req)}). Si no fueron ustedes, cambien CLAVE_CAJA en Netlify y vuelvan a publicar la app.`);
       }
       return json({ clientas: Object.values(fiados).map(c => resumenCuenta(c, hoy)) });
     }
@@ -450,7 +452,7 @@ export default async (req, context) => {
     if (accion === "movimientos") return json({ ambiente: amb, movimientos: await movimientosEntre(store, amb, desde, hasta) });
     if (accion === "exportar") {
       await auditar(store, amb, "exportar", disp, `${desde} a ${hasta}`);
-      await alertar(vigia, req, "caja-descarga", `Se descargaron las ventas del ${desde} al ${hasta} desde la Caja (${equipo(req)}). Si no fueron ustedes, cambien CLAVE_CAJA en Netlify.`);
+      await alertar(vigia, req, "caja-descarga", `Se descargaron las ventas del ${desde} al ${hasta} desde la Caja (${equipo(req)}). Si no fueron ustedes, cambien CLAVE_CAJA en Netlify y vuelvan a publicar la app.`);
       return json({ ambiente: amb, ventas, contadores });
     }
     return json({ error: "Acción desconocida." }, 400);
@@ -552,7 +554,7 @@ export default async (req, context) => {
     const kB = `borrados/${amb}/${hoy}`;
     const n = (((await store.get(kB, { type: "json", consistency: "strong" })) || { n: 0 }).n) + 1;
     await store.setJSON(kB, { n });
-    if (n >= AVISO_BORRADOS) await alertar(vigia, req, "caja-borrados", `Hoy se borraron ${n} ventas en la Caja (${equipo(req)}). Están en la papelera y se pueden recuperar. Si no fueron ustedes, cambien CLAVE_CAJA en Netlify.`);
+    if (n >= AVISO_BORRADOS) await alertar(vigia, req, "caja-borrados", `Hoy se borraron ${n} ventas en la Caja (${equipo(req)}). Están en la papelera y se pueden recuperar. Si no fueron ustedes, cambien CLAVE_CAJA en Netlify y vuelvan a publicar la app.`);
     await marcarCambio(); return json({ ok: true });
   }
 
