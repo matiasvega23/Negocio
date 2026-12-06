@@ -620,7 +620,7 @@ export default async (req, context) => {
     await escribirDoc(store, `inventario/${amb}`, inv);
     if (datos.stock != null && datos.stock !== antes) await registrarMov(store, amb, { tipo: "ajuste", clave: datos.clave, cantidad: datos.stock - antes, nota: texto(datos.nota, 100), dispositivo: disp });
     await auditar(store, amb, "ajuste", disp, `${datos.clave} ${antes}->${x.stock}`);
-    if (datos.stock != null && Math.abs(datos.stock - antes) >= AVISO_AJUSTE) await alertar(vigia, req, "caja-ajuste", `En la Caja se ajustó el stock de "${x.descripcion}" de ${antes} a ${x.stock} unidades (${equipo(req)}). Si no fueron ustedes, revisen el inventario y cambien CLAVE_CAJA en Netlify.`);
+    if (datos.stock != null && Math.abs(datos.stock - antes) >= AVISO_AJUSTE) await alertar(vigia, req, "caja-ajuste", `En la Caja se ajustó el stock de "${x.descripcion}" de ${antes} a ${x.stock} unidades (${equipo(req)}). Si no fueron ustedes, revisen el inventario y cambien CLAVE_CAJA en Netlify y vuelvan a publicar la app.`);
     await marcarCambio(); return json({ ok: true, item: x });
   }
 
