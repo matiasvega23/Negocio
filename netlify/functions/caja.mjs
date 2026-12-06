@@ -186,18 +186,40 @@ async function ventaEnDia(store, amb, v, quitar) {
 // reconoce sola. Documento codigos/{amb}: { "7801234567890": { producto, descripcion, talla, fecha } } (máximo 3.000).
 const codigoValido = c => typeof c === "string" && /^[0-9A-Za-z.\-]{4,40}$/.test(c);
 
+// ---------- Cierre rápido del día ----------
+// La dueña sabe con cuánto cierra cada día: lo anota en un solo número (y, si quiere, separado por medio de pago).
+// Ese total es la venta del día para Inicio, la meta, el resumen y el calendario, aunque no se haya anotado prenda por prenda.
+// Documento cierre/{amb}/{fecha}: { total, por_medio: { efectivo, debito, ... } | null, ventas_n | null, nota, hora }.
+const MEDIOS_CIERRE = ["efectivo", "debito", "transferencia", "credito", "fiado", "otro"];
+async function cierresEntre(store, amb, desde, hasta) {
+  const r = {};
+  for (let f = desde; f <= hasta; f = sumarDias(f, 1)) {
+    const c = await store.get(`cierre/${amb}/${f}`, { type: "json" });
+    if (c) r[f] = c.__doc ? c.datos : c;
+  }
+  return r;
+}
+
 // ---------- Cuadre de caja (cierre del día) ----------
 // Compara lo que hay de verdad (efectivo contado y total de débito de la máquina) con lo anotado en la app ese día:
 // ventas en efectivo o débito (con envío) y abonos de fiados pagados en efectivo o débito.
 // Efectivo esperado = con cuánto partió la caja + ventas y abonos en efectivo − salidas (gastos o retiros del día).
 async function esperadoCuadre(store, amb, fecha) {
   const ventas = await ventasEntre(store, amb, fecha, fecha);
-  const e = { ventas_efectivo: 0, n_efectivo: 0, ventas_debito: 0, n_debito: 0, abonos_efectivo: 0, abonos_debito: 0, abonos_sin_medio: 0, n_ventas: ventas.length };
+  const e = { ventas_efectivo: 0, n_efectivo: 0, ventas_debito: 0, n_debito: 0, abonos_efectivo: 0, abonos_debito: 0, abonos_sin_medio: 0, n_ventas: ventas.length, fuente: "ventas" };
   for (const v of ventas) {
     const cobrado = v.items.reduce((s, it) => s + it.cantidad * it.precio, 0) - v.descuento + (v.envio || 0);
     if (v.medio === "efectivo") { e.ventas_efectivo += cobrado; e.n_efectivo++; }
     if (v.medio === "debito") { e.ventas_debito += cobrado; e.n_debito++; }
   }
+  // Si la dueña anotó el cierre del día separado por medio de pago, ese es el dato completo del día.
+  const ci = await store.get(`cierre/${amb}/${fecha}`, { type: "json" });
+  const cierre = ci ? (ci.__doc ? ci.datos : ci) : null;
+  if (cierre && cierre.por_medio) {
+    e.fuente = "cierre";
+    e.ventas_efectivo = cierre.por_medio.efectivo || 0; e.ventas_debito = cierre.por_medio.debito || 0;
+    e.n_efectivo = Math.max(e.n_efectivo, cierre.ventas_n || 0); e.n_ventas = cierre.ventas_n || e.n_ventas;
+  } else if (cierre) e.cierre_sin_detalle = cierre.total;
   const fiados = await leerFiados(store, amb);
   for (const c of Object.values(fiados)) for (const m of c.movimientos) {
     if (m.tipo !== "abono" || m.fecha !== fecha) continue;
@@ -365,7 +387,7 @@ async function contadoresEntre(store, amb, desde, hasta) {
   return dias;
 }
 
-function resumir(ventas, contadores, desde, hasta) {
+function resumir(ventas, contadores, desde, hasta, cierres = {}) {
   const r = { desde, hasta, ventas: ventas.length, unidades: 0, bruto: 0, descuentos: 0, neto: 0, envios: 0, con_envoltorio: 0, con_boleta: 0, con_descuento_bienvenida: 0, por_canal: {}, por_medio: {}, por_dia: {}, productos: {}, se_fueron: 0, wsp_sin_responder: 0 };
   for (const v of ventas) {
     const bruto = v.items.reduce((s, it) => s + it.cantidad * it.precio, 0);
@@ -385,8 +407,24 @@ function resumir(ventas, contadores, desde, hasta) {
     }
   }
   for (const c of Object.values(contadores)) { r.se_fueron += c.se_fueron || 0; r.wsp_sin_responder += c.wsp_sin_responder || 0; }
-  r.dias_con_ventas = Object.keys(r.por_dia).length;
-  r.boleta_promedio = r.ventas ? Math.round(r.neto / r.ventas) : null;
+  // Montos por medio de pago y por día; el cierre del día reemplaza lo anotado prenda por prenda en el total de ese día.
+  const medioDia = {};
+  for (const v of ventas) { const m = medioDia[v.fecha] || (medioDia[v.fecha] = {}); m[v.medio] = (m[v.medio] || 0) + v.items.reduce((s, it) => s + it.cantidad * it.precio, 0) - v.descuento; }
+  r.anotado_detalle = r.neto; r.ventas_detalle = r.ventas; r.dias_con_cierre = 0;
+  for (const [f, c] of Object.entries(cierres)) {
+    if (f < desde || f > hasta) continue;
+    const previo = r.por_dia[f];
+    r.por_dia[f] = { ventas: c.ventas_n != null ? c.ventas_n : previo ? previo.ventas : 0, neto: c.total, anotado: previo ? previo.neto : 0, cierre: true };
+    medioDia[f] = c.por_medio ? { ...c.por_medio } : { sin_detalle: c.total };
+    r.dias_con_cierre++;
+  }
+  r.por_medio_monto = {};
+  for (const m of Object.values(medioDia)) for (const [k, x] of Object.entries(m)) if (x) r.por_medio_monto[k] = (r.por_medio_monto[k] || 0) + x;
+  r.neto = Object.values(r.por_dia).reduce((s, d) => s + d.neto, 0);
+  const conConteo = Object.values(r.por_dia).filter(d => d.ventas > 0);
+  r.ventas = conConteo.reduce((s, d) => s + d.ventas, 0);
+  r.dias_con_ventas = Object.values(r.por_dia).filter(d => d.neto > 0).length;
+  r.boleta_promedio = r.ventas ? Math.round(conConteo.reduce((s, d) => s + d.neto, 0) / r.ventas) : null;
   r.productos = Object.entries(r.productos).sort((a, b) => b[1].monto - a[1].monto).slice(0, 15);
   return r;
 }
@@ -448,7 +486,7 @@ export default async (req, context) => {
   if (!sesion) return fallo("La sesión no es válida. Vuelve a escribir la clave.");
   const disp = sesion.d;
   const rol = sesion.r === "ayudante" ? "ayudante" : "duena";
-  const SOLO_DUENA = ["borrar", "exportar", "respaldo", "fiado_borrar_mov", "fiado_borrar_cliente", "quitar_inventario", "ajuste", "ajustes", "precio", "borrar_codigo"];
+  const SOLO_DUENA = ["borrar", "exportar", "respaldo", "fiado_borrar_mov", "fiado_borrar_cliente", "quitar_inventario", "ajuste", "ajustes", "precio", "borrar_codigo", "borrar_cierre"];
   const soloDuena = accion => rol === "ayudante" && SOLO_DUENA.includes(accion);
   const negado = () => json({ error: "Esta acción solo la puede hacer la dueña." }, 403);
 
@@ -467,6 +505,7 @@ export default async (req, context) => {
       const ventas = await ventasEntre(store, amb, sumarDias(hoy, -89), hoy);
       const copia = { generado: new Date().toISOString(), ambiente: amb, ventas_90_dias: ventas, contadores_90_dias: await contadoresEntre(store, amb, sumarDias(hoy, -89), hoy),
         cuadres_90_dias: await cuadresEntre(store, amb, sumarDias(hoy, -89), hoy),
+        cierres_90_dias: await cierresEntre(store, amb, sumarDias(hoy, -89), hoy),
         inventario: await leerInv(store, amb), fiados: await leerFiados(store, amb), notas: await leerDoc(store, `notas/${amb}`), precios: await leerDoc(store, `precios/${amb}`), codigos: await leerDoc(store, `codigos/${amb}`) };
       await conReintentos(async () => { const a = await leerDoc(store, `ajustes/${amb}`); a.ultimo_respaldo = hoy; await escribirDoc(store, `ajustes/${amb}`, a); });
       await auditar(store, amb, "respaldo", disp, "");
@@ -495,9 +534,10 @@ export default async (req, context) => {
     if ((Date.parse(hasta) - Date.parse(desde)) / 864e5 > 92) return json({ error: "El período máximo es de 3 meses." }, 400);
     const ventas = await ventasEntre(store, amb, desde, hasta);
     const contadores = await contadoresEntre(store, amb, desde, hasta);
+    const cierres = await cierresEntre(store, amb, desde, hasta);
     if (accion === "dia") {
       const cu = await store.get(`cuadre/${amb}/${desde}`, { type: "json" });
-      return json({ ambiente: amb, fecha: desde, ventas, contador: contadores[desde] || { se_fueron: 0, wsp_sin_responder: 0 }, cuadre: cu ? (cu.__doc ? cu.datos : cu) : null, resumen: resumir(ventas, contadores, desde, hasta) });
+      return json({ ambiente: amb, fecha: desde, ventas, contador: contadores[desde] || { se_fueron: 0, wsp_sin_responder: 0 }, cuadre: cu ? (cu.__doc ? cu.datos : cu) : null, cierre: cierres[desde] || null, resumen: resumir(ventas, contadores, desde, hasta, cierres) });
     }
     if (accion === "cuadre") {
       // Lo anotado del día y el último cuadre guardado; el fondo sugerido es el del último cuadre de los 7 días anteriores.
@@ -510,7 +550,8 @@ export default async (req, context) => {
       return json({ fecha: desde, esperado: await esperadoCuadre(store, amb, desde), guardado: cu ? (cu.__doc ? cu.datos : cu) : null, fondo_sugerido });
     }
     if (accion === "resumen") {
-      const res = { ambiente: amb, resumen: resumir(ventas, contadores, desde, hasta) };
+      const res = { ambiente: amb, resumen: resumir(ventas, contadores, desde, hasta, cierres) };
+      if (url.searchParams.get("lista_cierres") === "1") res.cierres = cierres;
       if (url.searchParams.get("cuadres") === "1") {
         const cs = await cuadresEntre(store, amb, desde, hasta);
         res.cuadres = { dias: cs.length, cuadrados: cs.filter(c => c.resultado.efectivo_cuadra && c.resultado.debito_cuadra !== false).length,
@@ -523,7 +564,7 @@ export default async (req, context) => {
     if (accion === "exportar") {
       await auditar(store, amb, "exportar", disp, `${desde} a ${hasta}`);
       await alertar(vigia, req, "caja-descarga", `Se descargaron las ventas del ${desde} al ${hasta} desde la Caja (${equipo(req)}). Si no fueron ustedes, cambien CLAVE_CAJA en Netlify y vuelvan a publicar la app.`);
-      return json({ ambiente: amb, ventas, contadores });
+      return json({ ambiente: amb, ventas, contadores, cierres });
     }
     return json({ error: "Acción desconocida." }, 400);
   }
@@ -654,6 +695,43 @@ export default async (req, context) => {
     delete cods[datos.codigo];
     await escribirDoc(store, k, cods);
     await auditar(store, amb, "borrar_codigo", disp, datos.codigo);
+    await marcarCambio(); return json({ ok: true });
+  }
+
+  if (datos.accion === "cierre_dia") {
+    const d = datos.cierre || {};
+    if (!fechaValida(d.fecha) || d.fecha > hoy || d.fecha < sumarDias(hoy, -7)) return json({ error: "Fecha inválida (hasta 7 días atrás)." }, 400);
+    let por_medio = null;
+    if (d.por_medio != null) {
+      if (typeof d.por_medio !== "object" || Array.isArray(d.por_medio)) return json({ error: "Detalle inválido." }, 400);
+      por_medio = {};
+      for (const [k, x] of Object.entries(d.por_medio)) {
+        if (!MEDIOS_CIERRE.includes(k) || !entero(x, 0, 50000000)) return json({ error: "Monto por medio de pago inválido." }, 400);
+        if (x > 0) por_medio[k] = x;
+      }
+      if (!Object.keys(por_medio).length) por_medio = null;
+    }
+    const total = por_medio ? Object.values(por_medio).reduce((s, x) => s + x, 0) : d.total;
+    if (!entero(total, 0, 50000000)) return json({ error: "Total inválido." }, 400);
+    if (d.ventas_n != null && !entero(d.ventas_n, 0, 2000)) return json({ error: "Número de ventas inválido." }, 400);
+    const k = `cierre/${amb}/${d.fecha}`;
+    const doc = await leerDoc(store, k);
+    const nuevo = !doc.fecha;
+    for (const x of Object.keys(doc)) delete doc[x];
+    Object.assign(doc, { fecha: d.fecha, total, por_medio, ventas_n: d.ventas_n ?? null, nota: textoNota(d.nota, 140), hora: ahoraChile().hora.slice(0, 5), dispositivo: disp });
+    await escribirDoc(store, k, doc);
+    await auditar(store, amb, nuevo ? "cierre_dia" : "editar_cierre", disp, `${d.fecha} ${total}`);
+    await marcarCambio(); return json({ ok: true, cierre: doc });
+  }
+
+  if (datos.accion === "borrar_cierre") {
+    if (!fechaValida(datos.fecha)) return json({ error: "Fecha inválida." }, 400);
+    const k = `cierre/${amb}/${datos.fecha}`;
+    const c = await store.get(k, { type: "json" });
+    if (!c) return json({ error: "Ese día no tiene cierre anotado." }, 404);
+    await store.setJSON(`papelera/${amb}/cierres/${Date.now()}-${datos.fecha}`, { ...(c.__doc ? c.datos : c), borrado_por: disp });
+    await store.delete(k);
+    await auditar(store, amb, "borrar_cierre", disp, datos.fecha);
     await marcarCambio(); return json({ ok: true });
   }
 

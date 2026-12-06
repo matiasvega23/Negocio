@@ -4,7 +4,7 @@
    De las clientas solo guarda el nombre o apodo de quien compra fiado: nunca teléfonos, RUT ni direcciones. */
 (() => {
   "use strict";
-  const VERSION = "Versión 3.6 · diciembre 2026";
+  const VERSION = "Versión 3.7 · diciembre 2026";
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -69,6 +69,8 @@
   // Ajustes compartidos: rol de quien entró (dueña o ayudante), reglas del fiado y fecha del último respaldo descargado.
   let ajustes = Object.assign({ rol: "duena", fiado_limite: 0, fiado_plazo: 30, ultimo_respaldo: null, meta_dia: 0 }, leerLocal("angie-caja-ajustes", {}));
   let codigos = leerLocal("angie-caja-codigos", {});
+  const MEDIOS_CIERRE = ["efectivo", "debito", "transferencia", "credito", "fiado", "otro"];
+  let cierreHoy; // cierre rápido de hoy: undefined = todavía no se sabe; null = hoy no hay cierre
   const plazo = () => ajustes.fiado_plazo || 30;
   const esDuena = () => ajustes.rol !== "ayudante";
   let inv = leerLocal("angie-caja-inv", { filas: [], resumen: null });
@@ -177,10 +179,8 @@
     if (a) { ir(a.dataset.ir, { filtro: a.dataset.filtro }); return; }
     if (e.target.closest("[data-abrir='entrada']")) { hojaEntrada(); return; }
     if (e.target.closest("[data-abrir='cuadre']")) { hojaCuadre(); return; }
-    if (e.target.closest("[data-ir-cierre]")) {
-      ir("inicio");
-      setTimeout(() => { const b = $("#bloque-cierre"); b.scrollIntoView({ behavior: "smooth", block: "center" }); b.animate && b.animate([{ boxShadow: "0 0 0 3px #F47CA2" }, { boxShadow: "0 0 0 0 transparent" }], { duration: 1400 }); }, 120);
-    }
+    if (e.target.closest("[data-abrir='cierre']")) { hojaCierreDia(); return; }
+    if (e.target.closest("[data-ir-cierre]")) { hojaCierreDia(); return; }
   });
 
   function chips(sel, alCambiar) {
@@ -300,8 +300,12 @@
       anillo(prom ? r.neto / prom : null);
       $("#hoy-comparado").textContent = prom ? `${Math.round(100 * r.neto / prom)}% de un día promedio de esta semana` : "";
       graficoSemana(sem.resumen.por_dia, fecha);
+      cierreHoy = d.cierre || null;
+      if (cierreHoy) $("#hoy-comparado").textContent = `Según tu cierre de las ${String(cierreHoy.hora || "").slice(0, 5)}` + (prom ? ` · ${Math.round(100 * r.neto / prom)}% de un día promedio` : "");
+      pintarCierre(cierreHoy, r.anotado_detalle);
       pintarMeta(r.neto);
       pintarEstadoCuadre(d.cuadre);
+      pintarAlertas();
       $("#c-se_fueron").textContent = d.contador.se_fueron || 0;
       $("#c-wsp_sin_responder").textContent = d.contador.wsp_sin_responder || 0;
       $("#lista-hoy").innerHTML = d.ventas.length ? d.ventas.slice().reverse().map((v, i) => tarjetaVenta(v, false, i)).join("") : `<div class="vacio"><img src="/caja/monograma.svg" alt="" width="48" height="48"><p>Todavía no hay ventas anotadas hoy.</p><button type="button" class="enlace" data-ir="vender">Anotar la primera</button></div>`;
@@ -340,6 +344,9 @@
     const hayDatos = (r && r.prendas) || fiados.length || notas.length || +($("#hoy-monto").dataset.valor || 0) > 0 || Object.keys(precios).length > 0;
     const diasRespaldo = ajustes.ultimo_respaldo ? Math.round((Date.parse(hoyF) - Date.parse(ajustes.ultimo_respaldo)) / 864e5) : null;
     if (esDuena() && hayDatos && (diasRespaldo === null || diasRespaldo >= 7)) a.push(`<button type="button" class="alerta info" data-accion="respaldo">${ico("descargar")}<span><b>Descarga el respaldo de la semana</b>${diasRespaldo === null ? "Todavía no hay una copia en el computador." : `La última copia es de hace ${diasRespaldo} días.`} Toca para guardarla.</span>${fl}</button>`);
+    const ahora = new Date(), horaCL = +new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiago", hour: "numeric", hourCycle: "h23" }).format(ahora);
+    const feriadoHoy = (typeof FERIADOS !== "undefined" ? FERIADOS : {})[hoyF];
+    if (cierreHoy === null && horaCL >= 19 && diaSemana(hoyF) !== 0 && feriadoHoy !== "cerrado") a.unshift(`<button type="button" class="alerta oro" data-accion="cierre">${ico("cierre")}<span><b>¿Con cuánto cerraste hoy?</b>Anota el total del día en un solo número. Toma 10 segundos.</span>${fl}</button>`);
     const ev = eventoCercano();
     if (ev) a.push(`<button type="button" class="alerta oro" data-accion="calendario">${ico("calendario")}<span><b>${ev.dias === 0 ? "Hoy" : ev.dias === 1 ? "Mañana" : `En ${ev.dias} días`}: ${esc(ev.nombre)}</b>${ev.que ? `Prepara: ${esc(ev.que)}.` : "Revisa qué conviene tener."} Toca para ver el calendario.</span>${fl}</button>`);
     if (promptInstalar && !instalada()) a.unshift(`<button type="button" class="alerta info" data-accion="instalar">${ico("instalar")}<span><b>Instala la app en este celular</b>Queda con el ícono AS, como cualquier app.</span>${fl}</button>`);
@@ -355,6 +362,7 @@
     if (b.dataset.accion === "guia") hojaGuia();
     if (b.dataset.accion === "respaldo") hojaRespaldo();
     if (b.dataset.accion === "calendario") hojaCalendario();
+    if (b.dataset.accion === "cierre") hojaCierreDia();
   });
 
   function tarjetaVenta(v, pendiente, i = 0) {
@@ -772,19 +780,20 @@
       const { resumen: r, cuadres: cq } = await api("GET", { accion: "resumen", desde, hasta, cuadres: "1" });
       const atencion = diasDeAtencion(desde, hasta);
       const nVentas = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => [NOMBRES[k] || k, v, `${v} venta${v > 1 ? "s" : ""}`]);
+      const montosMedio = Object.entries(r.por_medio_monto || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k === "sin_detalle" ? "Cierre sin separar" : NOMBRES[k] || k, v, pesos(v)]);
       $("#resultado-resumen").innerHTML = `
         <p class="nota-dato">Del ${esc(fechaLarga(desde))} al ${esc(fechaLarga(hasta))}.</p>
         <div class="cifras">
           ${cifra(pesos(r.neto), "vendido, con descuentos y sin envíos", "destacada")}${cifra(r.ventas, "ventas", "", 1)}${cifra(r.boleta_promedio ? pesos(r.boleta_promedio) : "—", "boleta promedio", "", 2)}
-          ${cifra(r.unidades, "prendas vendidas", "", 3)}${cifra(`${r.dias_con_ventas}/${atencion}`, "días con ventas anotadas", "", 4)}${cifra(r.ventas ? Math.round(100 * r.con_boleta / r.ventas) + "%" : "—", "con boleta", "", 5)}
+          ${cifra(r.unidades, "prendas vendidas", "", 3)}${cifra(`${r.dias_con_ventas}/${atencion}`, "días con venta anotada", "", 4)}${cifra(r.ventas_detalle ? Math.round(100 * r.con_boleta / r.ventas_detalle) + "%" : "—", "con boleta (de lo anotado)", "", 5)}
           ${cifra(pesos(r.descuentos), `en descuentos (${r.con_descuento_bienvenida} de bienvenida)`, "", 6)}${cifra(r.se_fueron, "se fueron sin atender", "", 7)}${cifra(r.wsp_sin_responder, "WhatsApp sin responder al cierre", "", 8)}
         </div>
-        <p class="nota-dato">Un día sin ventas anotadas es un dato que falta, no un día sin ventas.</p>
+        <p class="nota-dato">Un día sin ventas anotadas es un dato que falta, no un día sin ventas.${r.dias_con_cierre ? ` ${r.dias_con_cierre} día${r.dias_con_cierre > 1 ? "s" : ""} con cierre rápido: ahí cuenta el total que anotaste al cerrar. Las prendas y lo más vendido salen solo de lo anotado prenda por prenda.` : ""}</p>
         ${ajustes.meta_dia && atencion ? (() => { const metaP = ajustes.meta_dia * atencion, k = r.neto / metaP; return `<div class="bloque"><h2>Meta del período</h2><div class="meta-barra grande"><i style="width:${Math.max(2, Math.min(100, 100 * k))}%" class="${k >= 1 ? "lista" : ""}"></i></div><p class="ayuda">${pesos(r.neto)} de ${pesos(metaP)} (${Math.round(100 * k)}%): ${pesos(ajustes.meta_dia)} por cada uno de los ${atencion} días de atención.</p></div>`; })() : ""}
         ${cq && cq.dias ? `<div class="bloque"><h2>Cuadres de caja</h2><p class="ayuda">${cq.cuadrados} de ${cq.dias} día${cq.dias > 1 ? "s" : ""} cuadrado${cq.dias > 1 ? "s" : ""} · diferencia acumulada en efectivo: <b class="${cq.dif_efectivo < 0 ? "texto-mal" : ""}">${cq.dif_efectivo > 0 ? "+" : ""}${pesos(cq.dif_efectivo)}</b>${cq.dif_debito ? ` · en débito: <b class="${cq.dif_debito < 0 ? "texto-mal" : ""}">${cq.dif_debito > 0 ? "+" : ""}${pesos(cq.dif_debito)}</b>` : ""}</p>${cq.lista.filter(c => !c.efectivo_cuadra || c.debito_cuadra === false).map(c => `<div class="fila-dato"><span>${esc(fechaCorta(c.fecha))}</span><b class="texto-mal">${!c.efectivo_cuadra ? `efectivo ${c.dif_efectivo > 0 ? "sobran " : "faltan "}${pesos(Math.abs(c.dif_efectivo))}` : ""}${c.debito_cuadra === false ? ` débito ${c.dif_debito > 0 ? "sobran " : "faltan "}${pesos(Math.abs(c.dif_debito))}` : ""}</b></div>`).join("")}</div>` : ""}
         ${graficoDias(r.por_dia, desde, hasta)}
         ${barras("Por canal", nVentas(r.por_canal))}
-        ${barras("Por medio de pago", nVentas(r.por_medio), "azul")}
+        ${barras("Por medio de pago", montosMedio.length ? montosMedio : nVentas(r.por_medio), "azul")}
         <div class="bloque"><h2>Lo que más se vende</h2>${r.productos.length ? `<ol class="top">${r.productos.map(([k, v]) => `<li><span>${esc(k)} <small class="ayuda">(${v.unidades})</small></span><b>${pesos(v.monto)}</b></li>`).join("")}</ol>` : `<p class="ayuda">Sin datos.</p>`}</div>`;
     } catch (e) {
       if (e instanceof ErrorClave) return pedirClave(e.message);
@@ -804,8 +813,12 @@
   $("#exportar").addEventListener("click", async () => {
     const [desde, hasta] = rango();
     try {
-      const { ventas } = await api("GET", { accion: "exportar", desde, hasta });
-      if (!ventas.length) { aviso("No hay ventas en ese período."); return; }
+      const { ventas, cierres = {} } = await api("GET", { accion: "exportar", desde, hasta });
+      const listaCierres = Object.values(cierres).sort((x, y) => x.fecha.localeCompare(y.fecha));
+      const bajarCierres = () => descargar(`cierres_${desde}_${hasta}.csv`, [["fecha", "hora", "total", ...MEDIOS_CIERRE, "ventas", "nota"],
+        ...listaCierres.map(c => [c.fecha, c.hora, c.total, ...MEDIOS_CIERRE.map(m => c.por_medio ? c.por_medio[m] || 0 : ""), c.ventas_n ?? "", c.nota])]);
+      if (listaCierres.length) setTimeout(bajarCierres, ventas.length ? 1200 : 0);
+      if (!ventas.length) { if (!listaCierres.length) aviso("No hay ventas en ese período."); return; }
       descargar(`ventas_${desde}_${hasta}.csv`, [["id_venta", "fecha", "hora", "canal", "medio_pago", "subtotal", "descuento_tipo", "descuento", "envio", "total", "envoltorio", "boleta", "nota"],
         ...ventas.map(v => { const sub = v.items.reduce((s, it) => s + it.cantidad * it.precio, 0); return [v.id, v.fecha, v.hora, v.canal, v.medio, sub, v.descuento_tipo, v.descuento, v.envio, sub - v.descuento + v.envio, v.envoltorio ? "si" : "no", v.boleta ? "si" : "no", v.nota]; })]);
       setTimeout(() => descargar(`venta_detalle_${desde}_${hasta}.csv`, [["id_venta", "linea", "producto_id", "descripcion", "talla", "cantidad", "precio_unitario", "subtotal"],
@@ -1417,13 +1430,111 @@
   }
   $("#ver-meta").addEventListener("click", hojaMeta);
 
+  // ================= CIERRE RÁPIDO DEL DÍA =================
+  // Lo importante: que la dueña anote con cuánto cerró el día, en un solo número (y, si quiere, separado por medio de pago).
+  // Ese total es la venta del día en Inicio, la meta, el gráfico, el Resumen y el calendario, aunque no se anote prenda por prenda.
+  // Anotar prenda por prenda sigue sirviendo para el inventario y lo más vendido; el cuadre de caja queda opcional.
+  function pintarCierre(ci, anotado) {
+    const el = $("#cierre-estado"); if (!el) return;
+    const bt = $("#cierre-boton");
+    if (!ci) {
+      el.className = "cuadre-estado";
+      el.textContent = anotado ? `Llevas ${pesos(anotado)} anotado prenda por prenda. Al cerrar, anota el total real del día.` : "¿Con cuánto cerraste hoy? Anótalo en un solo número.";
+      bt.lastChild.textContent = " Anotar el cierre"; $("#menu-cierre").textContent = "Hoy todavía no se anota";
+      return;
+    }
+    const partes = ci.por_medio ? Object.entries(ci.por_medio).map(([k, x]) => `${(NOMBRES[k] || k).toLowerCase()} ${pesos(x)}`).join(" · ") : "";
+    el.className = "cuadre-estado ok";
+    el.textContent = `Cierre de hoy (${String(ci.hora || "").slice(0, 5)}): ${pesos(ci.total)}${partes ? " — " + partes : ""}${ci.ventas_n ? ` · ${ci.ventas_n} venta${ci.ventas_n > 1 ? "s" : ""}` : ""}.`;
+    bt.lastChild.textContent = " Corregir el cierre"; $("#menu-cierre").textContent = `Hoy: ${pesos(ci.total)} ✓`;
+  }
+  async function hojaCierreDia(fecha) {
+    const hoyF = hoyChile().fecha;
+    fecha = fecha || hoyF;
+    abrirHoja("Cierre del día", `<div class="esqueleto"></div>`);
+    let d;
+    try { d = await api("GET", { accion: "dia", desde: fecha }); }
+    catch (e) { cerrarHoja(); fallo(e, "No se pudo abrir el cierre"); return; }
+    const g = d.cierre, r = d.resumen, anotado = r.anotado_detalle || 0, nAnotadas = r.ventas_detalle || 0;
+    const porMedioAnotado = {};
+    for (const v of d.ventas) porMedioAnotado[v.medio] = (porMedioAnotado[v.medio] || 0) + v.items.reduce((s, it) => s + it.cantidad * it.precio, 0) - v.descuento;
+    const v = x => x == null ? "" : x;
+    const esHoy = fecha === hoyF;
+    const html = `
+      <div class="campo"><label for="ci-fecha">Día</label><input id="ci-fecha" type="date" value="${fecha}" max="${hoyF}" min="${sumarDias(hoyF, -7)}"></div>
+      <div class="campo campo-grande"><label for="ci-total">${esHoy ? "¿Con cuánto cerraste hoy?" : "¿Con cuánto cerraste ese día?"}</label>
+        <div class="con-boton"><input id="ci-total" type="number" inputmode="numeric" min="0" step="1" value="${v(g ? g.total : "")}" placeholder="$0">${Reconocimiento ? `<button type="button" class="boton-icono" id="ci-voz" aria-label="Dictar el total"><svg class="ico"><use href="#i-microfono"/></svg></button>` : ""}</div></div>
+      <p class="ayuda">Todo lo vendido ${esHoy ? "hoy" : "ese día"}: efectivo, débito, transferencias, lo fiado. Los abonos de clientas que pagan lo que debían se anotan en Fiados, no aquí.</p>
+      ${anotado ? `<p class="ayuda">Prenda por prenda se anotaron <b>${pesos(anotado)}</b> en ${nAnotadas} venta${nAnotadas > 1 ? "s" : ""}. El total que escribas aquí es el que cuenta para ${esHoy ? "hoy" : "ese día"}.</p>` : ""}
+      <p id="ci-aviso" class="ayuda texto-mal" hidden></p>
+      <details class="contar-billetes" id="ci-detalle" ${g && g.por_medio ? "open" : ""}><summary>Separar por medio de pago (opcional)</summary>
+        <p class="ayuda">Si lo separas, el total se calcula solo y el cuadre de caja puede comparar el efectivo y el débito.</p>
+        ${MEDIOS_CIERRE.map(m => `<div class="campo campo-fila"><label for="ci-m-${m}">${NOMBRES[m]}${porMedioAnotado[m] ? ` <small class="ayuda">(anotado ${pesos(porMedioAnotado[m])})</small>` : ""}</label><input id="ci-m-${m}" data-medio-cierre="${m}" type="number" inputmode="numeric" min="0" step="1" value="${v(g && g.por_medio ? g.por_medio[m] : "")}" placeholder="$0"></div>`).join("")}
+        <div class="fila-dato"><span>Suma</span><b id="ci-suma">$0</b></div>
+      </details>
+      <div class="campo"><label for="ci-ventas">¿Cuántas ventas fueron? (opcional)</label><input id="ci-ventas" type="number" inputmode="numeric" min="0" max="2000" step="1" value="${v(g ? g.ventas_n : "")}" placeholder="${nAnotadas ? `Anotadas: ${nAnotadas}` : "Ej: 12"}"></div>
+      <div class="campo"><label for="ci-nota">Nota (opcional)</label><input id="ci-nota" type="text" maxlength="140" value="${esc(g ? g.nota || "" : "")}" placeholder="Ej: día lento por la lluvia"></div>
+      <button type="button" class="boton boton-principal" id="ci-guardar">${g ? "Guardar cambios" : "Guardar el cierre"}</button>
+      ${g ? `<p class="ayuda">Anotado a las ${esc(String(g.hora || "").slice(0, 5))}. Si guardas de nuevo, queda el último.</p>` : ""}
+      ${g && esDuena() ? `<button type="button" class="boton boton-suave ancho" id="ci-borrar">Borrar este cierre</button>` : ""}
+      <button type="button" class="enlace" data-abrir="cuadre">¿Quieres contar la plata? Cuadrar la caja (opcional)</button>`;
+    abrirHoja("Cierre del día", html, c => {
+      const num = el => el.value === "" ? null : Math.max(0, Math.round(+el.value || 0));
+      const medios = () => { const o = {}; c.querySelectorAll("[data-medio-cierre]").forEach(i => { const x = num(i); if (x) o[i.dataset.medioCierre] = x; }); return o; };
+      const revisar = () => {
+        const m = medios(), hay = Object.keys(m).length, suma = Object.values(m).reduce((s, x) => s + x, 0);
+        c.querySelector("#ci-suma").textContent = pesos(suma);
+        const tot = c.querySelector("#ci-total");
+        if (hay) { tot.value = suma; tot.readOnly = true; } else tot.readOnly = false;
+        const total = num(tot), av = c.querySelector("#ci-aviso");
+        av.hidden = !(total != null && anotado && total < anotado);
+        av.textContent = av.hidden ? "" : `Es menos de lo que se anotó prenda por prenda (${pesos(anotado)}). Revisa que esté bien.`;
+      };
+      revisar();
+      c.oninput = () => revisar();
+      c.onchange = ev => { if (ev.target.id === "ci-fecha" && ev.target.value && ev.target.value !== fecha) hojaCierreDia(ev.target.value); };
+      setTimeout(() => { const tot = c.querySelector("#ci-total"); if (!g && tot && !tot.readOnly) tot.focus(); }, 250);
+      c.onclick = async ev => {
+        const bv = ev.target.closest("#ci-voz");
+        if (bv) {
+          escuchar(bv, texto => {
+            const p = entenderVenta(texto).precio;
+            if (p == null) { aviso(`Escuché: "${texto}". No entendí un monto; escríbelo.`, 5000); return; }
+            if (Object.keys(medios()).length) { aviso("Borra el detalle por medio de pago para dictar el total."); return; }
+            c.querySelector("#ci-total").value = p; hojaSucia = true; revisar(); aviso(`Entendí: ${pesos(p)}.`);
+          });
+          return;
+        }
+        if (ev.target.closest("#ci-borrar")) {
+          if (!confirm("¿Borrar el cierre de este día? Las ventas anotadas prenda por prenda no se borran.")) return;
+          try { await api("POST", null, { accion: "borrar_cierre", fecha }); cerrarHoja(); aviso("Cierre borrado."); if (vistaActual === "inicio") cargarInicio(); }
+          catch (err) { fallo(err, "No se borró el cierre"); }
+          return;
+        }
+        const b = ev.target.closest("#ci-guardar"); if (!b) return;
+        const m = medios(), total = num(c.querySelector("#ci-total")), ventasN = num(c.querySelector("#ci-ventas"));
+        if (total === null) { aviso("Escribe con cuánto cerraste (puede ser 0)."); c.querySelector("#ci-total").focus(); return; }
+        if (ventasN != null && ventasN > 2000) { aviso("Revisa el número de ventas."); return; }
+        b.disabled = true;
+        try {
+          const cierre = { fecha, total, por_medio: Object.keys(m).length ? m : null, ventas_n: ventasN, nota: c.querySelector("#ci-nota").value.trim() };
+          const res = await api("POST", null, { accion: "cierre_dia", cierre });
+          hojaSucia = false; cerrarHoja();
+          celebrar(res.cierre.total, esHoy ? "Cierre del día guardado ✓" : `Cierre del ${fechaCorta(fecha)} guardado ✓`);
+          if (vistaActual === "inicio") cargarInicio();
+        } catch (err) { b.disabled = false; fallo(err, "No se guardó el cierre"); }
+      };
+    });
+  }
+  $("#ver-cierre").addEventListener("click", () => hojaCierreDia());
+
   // ================= CUADRE DE CAJA =================
   // Al cerrar: se cuenta el efectivo y se mira el total de débito de la máquina, y se compara con lo anotado en la app.
   // Efectivo que debería haber = sencillo con que partió + ventas y abonos en efectivo − lo que salió de la caja.
   // Débito que debería haber = ventas y abonos con débito. Lo calcula también el servidor al guardar.
   function pintarEstadoCuadre(cu) {
     const el = $("#cuadre-estado"); if (!el) return;
-    if (!cu) { el.className = "cuadre-estado"; el.textContent = "Todavía no se cuadra la caja hoy. Cuenta la plata y compárala con lo anotado."; $("#menu-cuadre").textContent = "Efectivo y débito frente a lo anotado"; return; }
+    if (!cu) { el.className = "cuadre-estado"; el.textContent = "Opcional: cuenta la plata de la caja y compárala con lo anotado."; $("#menu-cuadre").textContent = "Efectivo y débito frente a lo anotado"; return; }
     const r = cu.resultado, ok = r.efectivo_cuadra && r.debito_cuadra !== false;
     const parte = (nombreM, dif, cuadra) => cuadra ? `${nombreM} cuadra ✓` : `${nombreM}: ${dif > 0 ? "sobran" : "faltan"} ${pesos(Math.abs(dif))}`;
     el.className = "cuadre-estado " + (ok ? "ok" : "mal");
@@ -1443,11 +1554,11 @@
     const fila = (t, n, clase = "") => `<div class="fila-dato ${clase}"><span>${t}</span><b>${pesos(n)}</b></div>`;
     const html = `
       <div class="campo"><label for="cu-fecha">Día</label><input id="cu-fecha" type="date" value="${fecha}" max="${hoyF}" min="${sumarDias(hoyF, -7)}"></div>
-      <div class="bloque-suave"><span class="etiqueta">Lo anotado en la app ${fecha === hoyF ? "hoy" : "ese día"}</span>
-        ${fila(`Ventas en efectivo (${e.n_efectivo})`, e.ventas_efectivo)}${e.abonos_efectivo ? fila("Abonos de fiados en efectivo", e.abonos_efectivo) : ""}
-        ${fila(`Ventas con débito (${e.n_debito})`, e.ventas_debito)}${e.abonos_debito ? fila("Abonos de fiados con débito", e.abonos_debito) : ""}
+      <div class="bloque-suave"><span class="etiqueta">${e.fuente === "cierre" ? `Según tu cierre ${fecha === hoyF ? "de hoy" : "de ese día"}` : `Lo anotado en la app ${fecha === hoyF ? "hoy" : "ese día"}`}</span>
+        ${fila(e.fuente === "cierre" ? "Ventas en efectivo" : `Ventas en efectivo (${e.n_efectivo})`, e.ventas_efectivo)}${e.abonos_efectivo ? fila("Abonos de fiados en efectivo", e.abonos_efectivo) : ""}
+        ${fila(e.fuente === "cierre" ? "Ventas con débito" : `Ventas con débito (${e.n_debito})`, e.ventas_debito)}${e.abonos_debito ? fila("Abonos de fiados con débito", e.abonos_debito) : ""}
         ${e.abonos_sin_medio ? `<p class="ayuda">Hay ${pesos(e.abonos_sin_medio)} en abonos de fiados sin medio de pago anotado; no se cuentan aquí.</p>` : ""}
-        ${!e.n_ventas ? `<p class="ayuda">No hay ventas anotadas ${fecha === hoyF ? "hoy" : "ese día"}.</p>` : ""}
+        ${e.cierre_sin_detalle != null ? `<p class="ayuda">Tu cierre (${pesos(e.cierre_sin_detalle)}) está en un solo total. Para cuadrar, <button type="button" class="enlace" data-abrir="cierre">sepáralo en efectivo y débito</button>.</p>` : !e.n_ventas && e.fuente !== "cierre" ? `<p class="ayuda">No hay ventas anotadas ${fecha === hoyF ? "hoy" : "ese día"}.</p>` : ""}
       </div>
       <span class="etiqueta">Efectivo</span>
       <div class="campo"><label for="cu-fondo">¿Con cuánto sencillo partió la caja?</label><input id="cu-fondo" type="number" inputmode="numeric" min="0" step="1" value="${v(g ? g.fondo : d.fondo_sugerido || "")}" placeholder="$0"></div>

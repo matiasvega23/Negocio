@@ -101,9 +101,10 @@
 
       <div class="bloque" id="bloque-cierre">
         <h2>Al cerrar el día</h2>
+        <div class="cuadre-fila cierre-fila"><p id="cierre-estado" class="cuadre-estado">¿Con cuánto cerraste hoy? Anótalo en un solo número.</p><button type="button" class="boton boton-principal" id="cierre-boton" data-abrir="cierre"><svg class="ico"><use href="#i-precio"/></svg> Anotar el cierre</button></div>
         <div class="contador"><span>Se fueron sin ser atendidas</span><div class="paso"><button type="button" data-contador="se_fueron" data-cambio="-1" aria-label="Restar una">−</button><b id="c-se_fueron">0</b><button type="button" data-contador="se_fueron" data-cambio="1" aria-label="Sumar una">+</button></div></div>
         <div class="contador"><span>WhatsApp sin responder</span><div class="paso"><button type="button" data-contador="wsp_sin_responder" data-cambio="-1" aria-label="Restar uno">−</button><b id="c-wsp_sin_responder">0</b><button type="button" data-contador="wsp_sin_responder" data-cambio="1" aria-label="Sumar uno">+</button></div></div>
-        <div class="cuadre-fila"><p id="cuadre-estado" class="cuadre-estado">Cuenta la plata de la caja y compárala con lo anotado.</p><button type="button" class="boton boton-principal" data-abrir="cuadre"><svg class="ico"><use href="#i-cierre"/></svg> Cuadrar la caja</button></div>
+        <div class="cuadre-fila"><p id="cuadre-estado" class="cuadre-estado">Opcional: cuenta la plata de la caja y compárala con lo anotado.</p><button type="button" class="boton boton-suave" data-abrir="cuadre"><svg class="ico"><use href="#i-cierre"/></svg> Cuadrar la caja</button></div>
       </div>
 
       <div class="titulo-lista"><h2>Ventas de hoy</h2><small id="fecha-hoy"></small></div>
@@ -222,6 +223,7 @@
         <button type="button" class="menu-fila" data-ir="fiados"><span class="accion-ico a5"><svg class="ico"><use href="#i-fiado"/></svg></span><span>Fiados<small id="menu-fiados">Quién debe y cuánto</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" data-ir="notas"><span class="accion-ico a3"><svg class="ico"><use href="#i-nota"/></svg></span><span>Notas y lista de compras<small id="menu-notas">Recordatorios, ideas de compra y lo que falta</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" data-ir="precios"><span class="accion-ico a2"><svg class="ico"><use href="#i-precio"/></svg></span><span>Precios<small id="menu-precios">Precio de venta de cada prenda</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <button type="button" class="menu-fila" id="ver-cierre"><span class="accion-ico a4"><svg class="ico"><use href="#i-precio"/></svg></span><span>Cierre del día<small id="menu-cierre">Con cuánto cerraste, en un solo número</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" data-abrir="cuadre"><span class="accion-ico a4"><svg class="ico"><use href="#i-cierre"/></svg></span><span>Cuadre de caja<small id="menu-cuadre">Efectivo y débito frente a lo anotado</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" id="ver-meta" data-solo-duena><span class="accion-ico a1"><svg class="ico"><use href="#i-meta"/></svg></span><span>Meta de ventas<small id="menu-meta">Meta del día</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" id="ver-calendario"><span class="accion-ico a3"><svg class="ico"><use href="#i-calendario"/></svg></span><span>Calendario de temporadas<small>Fechas que vienen y cuándo comprar</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>

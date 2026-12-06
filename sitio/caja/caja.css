@@ -453,3 +453,15 @@ textarea:focus { border-color: var(--frambuesa-clara); box-shadow: 0 0 0 3px var
 .evento .fila-botones { margin: 8px 0 0; }
 .evento .fila-botones .boton { font-size: .75rem; min-height: 38px; padding: 0 8px; }
 @media (prefers-reduced-motion: reduce) { .escuchando, .camara .mira::after { animation: none; } }
+
+/* 3.7 · Cierre rápido del día */
+.cuadre-fila.cierre-fila { border-top: 0; padding-top: 0; margin: 0 0 12px; }
+.campo-grande input { font-size: 1.7rem; font-weight: 700; letter-spacing: -.01em; padding-block: 12px; }
+.con-boton { display: flex; gap: 8px; align-items: center; }
+.con-boton input { flex: 1; min-width: 0; }
+.con-boton .boton-icono { flex: none; width: 48px; height: 48px; }
+.con-boton .boton-icono .ico { width: 22px; height: 22px; }
+.campo-fila { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.campo-fila label { margin: 0; }
+.campo-fila input { max-width: 150px; text-align: right; }
+.campo-grande input[readonly] { background: var(--rubor); }
