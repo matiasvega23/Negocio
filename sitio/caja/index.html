@@ -21,6 +21,13 @@
 </head>
 <body>
 <svg width="0" height="0" class="oculto" aria-hidden="true">
+  <symbol id="i-clientas" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.8a3.4 3.4 0 0 1 0 6.5M18.2 14.8c1.8.6 2.9 2.3 3.3 5.2"/></symbol>
+  <symbol id="i-orden" viewBox="0 0 24 24"><path d="M8 4h8v3H8zM6 5.5H5a1 1 0 0 0-1 1V20a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V6.5a1 1 0 0 0-1-1h-1M8 12h8M8 16h5"/></symbol>
+  <symbol id="i-camion" viewBox="0 0 24 24"><path d="M2 6h11v10H2zM13 9h4.5l3.5 3.5V16h-8M6.5 19a2 2 0 1 0 0-.01M17 19a2 2 0 1 0 0-.01"/></symbol>
+  <symbol id="i-gasto" viewBox="0 0 24 24"><path d="M4 4h16v16l-3-2-3 2-2-2-2 2-3-2-3 2zM8 9h8M8 13h5"/></symbol>
+  <symbol id="i-ganancia" viewBox="0 0 24 24"><path d="M3 20h18M6 16v-4M11 16V8M16 16v-6M5 9l5-4 4 3 6-5"/></symbol>
+  <symbol id="i-idea" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></symbol>
+  <symbol id="i-escuchar" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
   <symbol id="i-inicio" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
   <symbol id="i-vender" viewBox="0 0 24 24"><path d="M6 7h12l-1 13H7zM9 7a3 3 0 0 1 6 0"/></symbol>
   <symbol id="i-inventario" viewBox="0 0 24 24"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5zM3 7.5l9 4.5 9-4.5M12 12v9"/></symbol>
@@ -168,6 +175,7 @@
         </div>
         <details class="mas-detalles"><summary>Nota u otra fecha</summary>
           <div class="campo"><label for="nota">Nota (sin nombres ni teléfonos)</label><input id="nota" type="text" maxlength="140" placeholder="Ej: traer talla XL la próxima semana"></div>
+          <div class="campo" id="bloque-clienta"><label for="venta-clienta">¿Quién compró? (opcional)</label><input id="venta-clienta" type="text" maxlength="40" list="lista-clientas-venta" autocomplete="off" placeholder="Nombre o apodo, para recordar sus compras"><datalist id="lista-clientas-venta"></datalist></div>
           <div class="campo"><label for="fecha-venta">Venta de otro día</label><input id="fecha-venta" type="date"></div>
         </details>
       </div>
@@ -220,23 +228,75 @@
     <section class="vista" data-vista="mas" hidden>
       <div class="menu">
         <button type="button" class="menu-fila" id="instalar" hidden><span class="accion-ico a1"><svg class="ico"><use href="#i-instalar"/></svg></span><span>Instalar la app en este celular<small>Queda con su ícono, como cualquier app</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
-        <button type="button" class="menu-fila" data-ir="fiados"><span class="accion-ico a5"><svg class="ico"><use href="#i-fiado"/></svg></span><span>Fiados<small id="menu-fiados">Quién debe y cuánto</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
-        <button type="button" class="menu-fila" data-ir="notas"><span class="accion-ico a3"><svg class="ico"><use href="#i-nota"/></svg></span><span>Notas y lista de compras<small id="menu-notas">Recordatorios, ideas de compra y lo que falta</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
-        <button type="button" class="menu-fila" data-ir="precios"><span class="accion-ico a2"><svg class="ico"><use href="#i-precio"/></svg></span><span>Precios<small id="menu-precios">Precio de venta de cada prenda</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <h3 class="menu-titulo">Todos los días</h3>
         <button type="button" class="menu-fila" id="ver-cierre"><span class="accion-ico a4"><svg class="ico"><use href="#i-precio"/></svg></span><span>Cierre del día<small id="menu-cierre">Con cuánto cerraste, en un solo número</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" data-abrir="cuadre"><span class="accion-ico a4"><svg class="ico"><use href="#i-cierre"/></svg></span><span>Cuadre de caja<small id="menu-cuadre">Efectivo y débito frente a lo anotado</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <button type="button" class="menu-fila" data-ir="fiados"><span class="accion-ico a5"><svg class="ico"><use href="#i-fiado"/></svg></span><span>Fiados<small id="menu-fiados">Quién debe y cuánto</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <button type="button" class="menu-fila" data-ir="notas"><span class="accion-ico a3"><svg class="ico"><use href="#i-nota"/></svg></span><span>Notas y lista de compras<small id="menu-notas">Recordatorios, ideas de compra y lo que falta</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <h3 class="menu-titulo">Clientas</h3>
+        <button type="button" class="menu-fila" data-ir="clientas"><span class="accion-ico a1"><svg class="ico"><use href="#i-clientas"/></svg></span><span>Clientas y encargos<small id="menu-clientas">Tallas, gustos y lo que pidieron</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <h3 class="menu-titulo" data-solo-duena>Ordenar la tienda</h3>
+        <button type="button" class="menu-fila" data-ir="orden" data-filtro="resultado" data-solo-duena><span class="accion-ico a4"><svg class="ico"><use href="#i-ganancia"/></svg></span><span>¿Cuánto gana la tienda?<small id="menu-resultado">Ventas, gastos y ganancia del mes</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <button type="button" class="menu-fila" data-ir="orden" data-filtro="compras" data-solo-duena><span class="accion-ico a2"><svg class="ico"><use href="#i-camion"/></svg></span><span>Compras y proveedores<small id="menu-compras">Lo que compras y lo que falta pagar</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <button type="button" class="menu-fila" data-ir="orden" data-filtro="gastos" data-solo-duena><span class="accion-ico a3"><svg class="ico"><use href="#i-gasto"/></svg></span><span>Gastos del mes<small id="menu-gastos">Arriendo, luz, bolsas y otros</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <h3 class="menu-titulo">Ideas</h3>
+        <button type="button" class="menu-fila" data-ir="innovacion"><span class="accion-ico a3"><svg class="ico"><use href="#i-idea"/></svg></span><span>Innovación<small id="menu-innovacion">Ideas para vender más, explicadas con calma</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <h3 class="menu-titulo">Herramientas</h3>
+        <button type="button" class="menu-fila" data-ir="precios"><span class="accion-ico a2"><svg class="ico"><use href="#i-precio"/></svg></span><span>Precios<small id="menu-precios">Precio de venta de cada prenda</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" id="ver-meta" data-solo-duena><span class="accion-ico a1"><svg class="ico"><use href="#i-meta"/></svg></span><span>Meta de ventas<small id="menu-meta">Meta del día</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" id="ver-calendario"><span class="accion-ico a3"><svg class="ico"><use href="#i-calendario"/></svg></span><span>Calendario de temporadas<small>Fechas que vienen y cuándo comprar</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" id="ver-codigos"><span class="accion-ico a2"><svg class="ico"><use href="#i-codigo"/></svg></span><span>Códigos de barras<small id="menu-codigos">Prendas que la cámara reconoce</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" id="ver-reglas-fiado" data-solo-duena><span class="accion-ico a4"><svg class="ico"><use href="#i-fiado"/></svg></span><span>Reglas del fiado<small id="menu-reglas">Límite y plazo</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
-        <button type="button" class="menu-fila" id="respaldo" data-solo-duena><span class="accion-ico a2"><svg class="ico"><use href="#i-descargar"/></svg></span><span>Respaldo de los datos<small id="menu-respaldo">Copia para el computador</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <h3 class="menu-titulo">Ajustes y ayuda</h3>
         <button type="button" class="menu-fila" id="ver-guia"><span class="accion-ico a3"><svg class="ico"><use href="#i-nota"/></svg></span><span>Guía rápida<small>Cómo se usa, en 1 minuto</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <button type="button" class="menu-fila" id="respaldo" data-solo-duena><span class="accion-ico a2"><svg class="ico"><use href="#i-descargar"/></svg></span><span>Respaldo de los datos<small id="menu-respaldo">Copia para el computador</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" id="ver-nombre" data-solo-duena><span class="accion-ico a1"><svg class="ico"><use href="#i-inicio"/></svg></span><span>Nombre para el saludo<small id="menu-nombre">Cómo te saluda la app</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" id="ver-instalar"><span class="accion-ico a3"><svg class="ico"><use href="#i-instalar"/></svg></span><span>Cómo instalarla a mano<small>Android e iPhone</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" id="ver-seguridad"><span class="accion-ico a4"><svg class="ico"><use href="#i-candado"/></svg></span><span>Seguridad y privacidad<small>Cómo se protegen los datos</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" id="salir"><span class="accion-ico a5"><svg class="ico"><use href="#i-salir"/></svg></span><span>Cerrar sesión en este celular<small>Después pide la clave otra vez</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
       </div>
-      <p class="pie"><span id="rol"></span>Solo para la familia · Solo guarda el nombre de las clientas con fiado, nunca teléfonos ni RUT · <span id="version"></span></p>
+      <p class="pie"><span id="rol"></span>Solo para la familia · De las clientas guarda solo nombre o apodo, tallas, gustos y encargos: nunca teléfonos, RUT ni direcciones · <span id="version"></span></p>
+    </section>
+
+    <!-- CLIENTAS (CRM) -->
+    <section class="vista" data-vista="clientas" hidden>
+      <p class="intro-suave">Para recordar a cada clienta: su talla, lo que le gusta y lo que encargó. Úsalo cuando te sirva: no es obligatorio.</p>
+      <div class="cifras cifras-3" id="cifras-clientas"></div>
+      <div class="buscador">
+        <svg class="ico"><use href="#i-buscar"/></svg>
+        <input id="buscar-clienta" type="search" placeholder="Buscar clienta, talla o gusto" autocomplete="off" aria-label="Buscar clienta">
+      </div>
+      <div class="chips desliza" id="filtro-clientas" role="radiogroup" aria-label="Filtrar clientas">
+        <button type="button" data-valor="todas" aria-pressed="true">Todas</button>
+        <button type="button" data-valor="encargos" aria-pressed="false">Con encargos</button>
+        <button type="button" data-valor="llego" aria-pressed="false">Llegó: avisar</button>
+        <button type="button" data-valor="frecuente" aria-pressed="false">Frecuentes</button>
+      </div>
+      <div id="lista-clientas"></div>
+      <p class="pie">Solo nombre o apodo, tallas, gustos y encargos. Nunca teléfonos, RUT, correos ni direcciones. Si una clienta pide que se borren sus datos, ábrela y toca "Borrar clienta".</p>
+      <button type="button" class="fab" id="nueva-clienta" aria-label="Nueva clienta"><svg class="ico"><use href="#i-clientas"/></svg></button>
+    </section>
+
+    <!-- ORDENAR LA TIENDA (ERP) -->
+    <section class="vista" data-vista="orden" hidden>
+      <p class="intro-suave">Para llevar un orden de la plata de la tienda. Anota lo que quieras, cuando puedas: nada aquí es obligatorio.</p>
+      <div class="chips desliza" id="filtro-orden" role="radiogroup" aria-label="Qué ver">
+        <button type="button" data-valor="resultado" aria-pressed="true">¿Cuánto gano?</button>
+        <button type="button" data-valor="compras" aria-pressed="false">Compras</button>
+        <button type="button" data-valor="gastos" aria-pressed="false">Gastos</button>
+        <button type="button" data-valor="proveedores" aria-pressed="false">Proveedores</button>
+      </div>
+      <div id="contenido-orden"></div>
+      <button type="button" class="fab" id="nuevo-orden" aria-label="Agregar" hidden><svg class="ico"><use href="#i-caja"/></svg></button>
+    </section>
+
+    <!-- INNOVACIÓN -->
+    <section class="vista" data-vista="innovacion" hidden>
+      <div class="innova-intro">
+        <svg class="ico"><use href="#i-idea"/></svg>
+        <div><b>Ideas para que la tienda venda más</b><p>Léelas con calma. Ninguna es obligatoria: marca las que te gusten y prueba de a una. Si prefieres, toca <b>Escuchar</b> y el celular te la lee en voz alta.</p></div>
+      </div>
+      <div id="lista-ideas"></div>
     </section>
 
     <!-- FIADOS -->

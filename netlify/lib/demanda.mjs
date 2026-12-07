@@ -2,7 +2,7 @@
 // - Encargos hechos en la página (qué prenda y talla; nunca el nombre).
 // - Lo que se pidió conseguir por WhatsApp desde una búsqueda sin resultado.
 // - Búsquedas sin resultado en la página.
-// - Productos que faltan, anotados en la app Caja (notas "Falta producto" sin marcar como hechas).
+// - Productos que faltan, anotados en la app Caja (notas "Falta producto" sin marcar como hechas) y encargos de Clientas pendientes.
 // Puntaje: encargo y falta en la tienda 3 puntos, pedido por WhatsApp 2, búsqueda sin resultado 1.
 // Privacidad: una búsqueda o un pedido por WhatsApp que aparece una sola vez no se muestra (igual que en el panel).
 import { sumarDias } from "./comun.mjs";
@@ -22,8 +22,17 @@ export async function faltasCaja(store, amb, desde) {
     const d = await store.get(`notas/${amb}`, { type: "json" });
     const notas = d ? (d.__doc ? d.datos : d) : {};
     return Object.values(notas).filter(n => n && n.tipo === "falta" && !n.hecha && String(n.creada || "").slice(0, 10) >= desde)
-      .map(n => ({ texto: (n.prenda && n.prenda.descripcion) || String(n.texto || "").slice(0, 60), talla: (n.prenda && n.prenda.talla) || "", cantidad: n.cantidad || 1 }));
+      .map(n => ({ texto: (n.prenda && n.prenda.descripcion) || String(n.texto || "").slice(0, 60), talla: (n.prenda && n.prenda.talla) || "", cantidad: n.cantidad || 1 }))
+      .concat(await encargosClientas(store, amb, desde));
   } catch (e) { return []; }
+}
+// Encargos anotados en Clientas (versión 3.8) que siguen pedidos: cuentan como falta en la tienda. Solo la prenda y la talla.
+async function encargosClientas(store, amb, desde) {
+  const d = await store.get(`clientas/${amb}`, { type: "json" });
+  const doc = d ? (d.__doc ? d.datos : d) : {};
+  const l = [];
+  for (const c of Object.values(doc)) for (const e of (c && c.encargos) || []) if (e.estado === "pedido" && String(e.fecha || "") >= desde) l.push({ texto: e.prenda, talla: e.talla || "", cantidad: e.cantidad || 1 });
+  return l;
 }
 
 // t: resumen combinado de los eventos de la página (combinar de resumen.mjs). faltas: lista de faltasCaja.

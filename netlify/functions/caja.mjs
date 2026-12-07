@@ -1,7 +1,8 @@
 // Caja de la tienda (/caja): la dueña anota cada venta desde el celular.
 // Guarda ventas, contadores del día (personas que se fueron sin ser atendidas y WhatsApp sin responder)
 // precios de lista, inventario, notas de la familia y Fiados (cuentas de clientas que pagan después).
-// De las clientas solo guarda el nombre o apodo que la dueña anota en Fiados: nunca teléfonos, RUT, correos ni direcciones.
+// De las clientas solo guarda el nombre o apodo (en Fiados y en Clientas) y, en Clientas, tallas, gustos y encargos:
+// nunca teléfonos, RUT, correos ni direcciones. Desde la versión 3.8 también ordena la tienda (proveedores, compras, gastos y resultado).
 // Pide la clave CLAVE_CAJA (o, si no existe, CLAVE_PANEL), que la familia crea en Netlify.
 // Al cambiar la clave hay que volver a publicar: Netlify entrega a las funciones las variables vigentes al publicarse.
 // El cambio cierra todas las sesiones (están firmadas con la clave) y cada celular debe escribir la clave nueva una vez:
@@ -115,7 +116,10 @@ function limpiarVenta(v) {
     items: v.items.map(it => ({ producto: it.producto || null, descripcion: texto(it.descripcion, 80), talla: textoTalla(it.talla), cantidad: it.cantidad, precio: it.precio })),
     descuento_tipo: v.descuento_tipo, descuento: v.descuento, envio: v.envio,
     envoltorio: !!v.envoltorio, boleta: !!v.boleta, nota: texto(v.nota, 140),
-    ...(v.medio === "fiado" ? { fiado: { cliente: idCliente(v.fiado.cliente) ? v.fiado.cliente : null, nombre: texto(v.fiado.nombre, 40), abono: v.fiado.abono || 0, ...(MEDIOS_ABONO.includes(v.fiado.abono_medio) ? { abono_medio: v.fiado.abono_medio } : {}) } } : {})
+    ...(v.medio === "fiado" ? { fiado: { cliente: idCliente(v.fiado.cliente) ? v.fiado.cliente : null, nombre: texto(v.fiado.nombre, 40), abono: v.fiado.abono || 0, ...(MEDIOS_ABONO.includes(v.fiado.abono_medio) ? { abono_medio: v.fiado.abono_medio } : {}) } } : {}),
+    // Clienta (opcional, versión 3.8): solo nombre o apodo, para el historial de Clientas. En un fiado es la misma del fiado.
+    ...(v.medio === "fiado" && texto(v.fiado.nombre, 40) ? { clienta: { id: null, nombre: texto(v.fiado.nombre, 40) } }
+      : v.clienta && texto(v.clienta.nombre, 40) ? { clienta: { id: idCliente(v.clienta.id) ? v.clienta.id : null, nombre: texto(v.clienta.nombre, 40) } } : {})
   };
 }
 
@@ -186,6 +190,38 @@ async function ventaEnDia(store, amb, v, quitar) {
 // reconoce sola. Documento codigos/{amb}: { "7801234567890": { producto, descripcion, talla, fecha } } (máximo 3.000).
 const codigoValido = c => typeof c === "string" && /^[0-9A-Za-z.\-]{4,40}$/.test(c);
 
+// ---------- Clientas (CRM, versión 3.8) ----------
+// Para llevar un orden, sin obligación de usarlo. De cada clienta: nombre o apodo, tallas, gustos, quién la recomendó,
+// etiquetas, una nota y sus encargos. Nunca teléfono, RUT, correo ni dirección (los textos pasan por el mismo filtro de Notas).
+const ESTADOS_ENCARGO = ["pedido", "llego", "avisada", "entregado", "no_se_consiguio"];
+const ETIQUETAS_CLIENTA = ["frecuente", "nueva", "regalos", "tallas_grandes", "por_mayor", "recomienda"];
+async function asegurarClienta(store, amb, cl, disp) {
+  const doc = await leerDoc(store, `clientas/${amb}`);
+  let c = cl.id && doc[cl.id];
+  if (!c) c = Object.values(doc).find(x => normNombre(x.nombre) === normNombre(cl.nombre));
+  if (c) return c.id;
+  if (Object.keys(doc).length >= 1000) return null;
+  const id = ("c" + Date.now().toString(36) + azar(3)).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 20).padEnd(10, "0");
+  doc[id] = { id, nombre: cl.nombre, tallas: "", gustos: "", recomendada_por: "", etiquetas: [], nota: "", encargos: [], creada: new Date().toISOString(), dispositivo: disp };
+  await escribirDoc(store, `clientas/${amb}`, doc);
+  return id;
+}
+
+// ---------- Ordenar la tienda (ERP, versión 3.8) ----------
+// Proveedores (sin teléfonos de personas), compras con lo que falta pagar, gastos del mes y el resultado del mes.
+const CATEGORIAS_GASTO = ["arriendo", "luz", "agua", "gas", "internet_telefono", "contador", "patente_permisos", "transporte", "bolsas_envoltorio", "sueldos_ayuda", "comisiones_banco", "publicidad", "otros"];
+const MEDIOS_PAGO_COMPRA = ["efectivo", "transferencia", "debito", "credito", "cheque", "otro"];
+// Margen promedio sobre el precio: el que fija la dueña, o el que sale del inventario (prendas con costo y precio).
+function margenDesdeInventario(inv, precios) {
+  let venta = 0, costo = 0, n = 0;
+  for (const x of Object.values(inv)) {
+    const precio = x.producto && precios[x.producto] ? precios[x.producto].precio : null;
+    if (!precio || !x.costo) continue;
+    const u = Math.max(1, x.stock || 0); venta += precio * u; costo += x.costo * u; n++;
+  }
+  return n >= 5 && venta > 0 ? { pct: Math.round(100 * (venta - costo) / venta), prendas: n } : null;
+}
+
 // ---------- Cierre rápido del día ----------
 // La dueña sabe con cuánto cierra cada día: lo anota en un solo número (y, si quiere, separado por medio de pago).
 // Ese total es la venta del día para Inicio, la meta, el resumen y el calendario, aunque no se haya anotado prenda por prenda.
@@ -252,7 +288,7 @@ async function cuadresEntre(store, amb, desde, hasta) {
 // Un documento con las clientas que deben: solo nombre o apodo y una nota corta (sin teléfono, RUT ni dirección).
 // Cada cuenta es una lista de movimientos: "cargo" (lo que se llevó fiado) y "abono" (lo que fue pagando). Saldo = cargos − abonos.
 const idCliente = s => typeof s === "string" && /^[a-z0-9]{8,24}$/.test(s);
-const normNombre = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+const normNombre = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
 const leerFiados = (store, amb) => leerDoc(store, `fiados/${amb}`);
 function saldoCuenta(c) { return (c.movimientos || []).reduce((s, m) => s + (m.tipo === "cargo" ? m.monto : -m.monto), 0); }
 function resumenCuenta(c, hoy) {
@@ -486,7 +522,7 @@ export default async (req, context) => {
   if (!sesion) return fallo("La sesión no es válida. Vuelve a escribir la clave.");
   const disp = sesion.d;
   const rol = sesion.r === "ayudante" ? "ayudante" : "duena";
-  const SOLO_DUENA = ["borrar", "exportar", "respaldo", "fiado_borrar_mov", "fiado_borrar_cliente", "quitar_inventario", "ajuste", "ajustes", "precio", "borrar_codigo", "borrar_cierre"];
+  const SOLO_DUENA = ["borrar", "exportar", "respaldo", "fiado_borrar_mov", "fiado_borrar_cliente", "quitar_inventario", "ajuste", "ajustes", "precio", "borrar_codigo", "borrar_cierre", "borrar_clienta", "proveedor", "borrar_proveedor", "compra", "pagar_compra", "borrar_compra", "gasto", "borrar_gasto", "copiar_gastos_fijos"];
   const soloDuena = accion => rol === "ayudante" && SOLO_DUENA.includes(accion);
   const negado = () => json({ error: "Esta acción solo la puede hacer la dueña." }, 403);
 
@@ -498,7 +534,7 @@ export default async (req, context) => {
     if (accion === "ajustes") {
       const a = await leerDoc(store, `ajustes/${amb}`);
       const nombre = a.nombre != null ? a.nombre : texto(leerVar("NOMBRE_SALUDO"), 30);
-      return json({ nombre, despliegue, rol, fiado_limite: a.fiado_limite || 0, fiado_plazo: a.fiado_plazo || 30, ultimo_respaldo: a.ultimo_respaldo || null, meta_dia: a.meta_dia || 0 });
+      return json({ nombre, despliegue, rol, fiado_limite: a.fiado_limite || 0, fiado_plazo: a.fiado_plazo || 30, ultimo_respaldo: a.ultimo_respaldo || null, meta_dia: a.meta_dia || 0, margen_promedio: a.margen_promedio || 0 });
     }
     if (accion === "respaldo") {
       // Copia completa para guardar en el computador (incluye nombres de Fiados: avisa por correo).
@@ -506,6 +542,7 @@ export default async (req, context) => {
       const copia = { generado: new Date().toISOString(), ambiente: amb, ventas_90_dias: ventas, contadores_90_dias: await contadoresEntre(store, amb, sumarDias(hoy, -89), hoy),
         cuadres_90_dias: await cuadresEntre(store, amb, sumarDias(hoy, -89), hoy),
         cierres_90_dias: await cierresEntre(store, amb, sumarDias(hoy, -89), hoy),
+        clientas: await leerDoc(store, `clientas/${amb}`), proveedores: await leerDoc(store, `proveedores/${amb}`), compras: await leerDoc(store, `compras/${amb}`), gastos: await leerDoc(store, `gastos/${amb}`), innovacion: await leerDoc(store, `innovacion/${amb}`),
         inventario: await leerInv(store, amb), fiados: await leerFiados(store, amb), notas: await leerDoc(store, `notas/${amb}`), precios: await leerDoc(store, `precios/${amb}`), codigos: await leerDoc(store, `codigos/${amb}`) };
       await conReintentos(async () => { const a = await leerDoc(store, `ajustes/${amb}`); a.ultimo_respaldo = hoy; await escribirDoc(store, `ajustes/${amb}`, a); });
       await auditar(store, amb, "respaldo", disp, "");
@@ -523,6 +560,46 @@ export default async (req, context) => {
       return json({ clientas: Object.values(fiados).map(c => resumenCuenta(c, hoy)) });
     }
     if (accion === "notas") return json({ notas: Object.values(await leerDoc(store, `notas/${amb}`)) });
+    if (accion === "clientas") return json({ clientas: Object.values(await leerDoc(store, `clientas/${amb}`)) });
+    if (accion === "clienta_historial") {
+      // Compras de una clienta en los últimos 180 días (ventas con su nombre, también las fiadas).
+      const doc = await leerDoc(store, `clientas/${amb}`);
+      const c = doc[url.searchParams.get("id")];
+      if (!c) return json({ error: "Esa clienta no existe." }, 404);
+      const ventas = (await ventasEntre(store, amb, sumarDias(hoy, -179), hoy)).filter(v => v.clienta && (v.clienta.id === c.id || normNombre(v.clienta.nombre) === normNombre(c.nombre)));
+      return json({ compras: ventas.map(v => ({ fecha: v.fecha, total: totalVenta(v), medio: v.medio, prendas: v.items.map(it => `${it.cantidad > 1 ? it.cantidad + " × " : ""}${it.descripcion}${it.talla ? " " + it.talla : ""}`).join(", ") })).sort((a, b) => b.fecha.localeCompare(a.fecha)) });
+    }
+    if (accion === "innovacion") return json({ ideas: await leerDoc(store, `innovacion/${amb}`) });
+    if (["proveedores", "compras", "gastos", "resultado"].includes(accion) && rol === "ayudante") return negado();
+    if (accion === "proveedores") return json({ proveedores: Object.values(await leerDoc(store, `proveedores/${amb}`)) });
+    if (accion === "compras") return json({ compras: Object.values(await leerDoc(store, `compras/${amb}`)), proveedores: Object.values(await leerDoc(store, `proveedores/${amb}`)) });
+    if (accion === "gastos") return json({ gastos: Object.values(await leerDoc(store, `gastos/${amb}`)) });
+    if (accion === "resultado") {
+      // Resultado del mes (Horngren): ventas − costo de lo vendido (con el margen promedio) − gastos = ganancia estimada.
+      const mes = /^\d{4}-\d{2}$/.test(url.searchParams.get("mes") || "") ? url.searchParams.get("mes") : hoy.slice(0, 7);
+      const ini = `${mes}-01`;
+      let fin = ini; while (sumarDias(fin, 1).slice(0, 7) === mes) fin = sumarDias(fin, 1);
+      const hasta = fin > hoy ? hoy : fin;
+      const ventas = hasta >= ini ? await ventasEntre(store, amb, ini, hasta) : [];
+      const r = resumir(ventas, {}, ini, hasta, hasta >= ini ? await cierresEntre(store, amb, ini, hasta) : {});
+      const a = await leerDoc(store, `ajustes/${amb}`);
+      const auto = margenDesdeInventario(await leerInv(store, amb), await leerDoc(store, `precios/${amb}`));
+      const margen = a.margen_promedio ? { pct: a.margen_promedio, fuente: "dueña" } : auto ? { pct: auto.pct, fuente: "inventario", prendas: auto.prendas } : null;
+      const gastos = Object.values(await leerDoc(store, `gastos/${amb}`)).filter(g => g.fecha.startsWith(mes));
+      const compras = Object.values(await leerDoc(store, `compras/${amb}`));
+      const total = l => l.reduce((s, x) => s + x.monto, 0);
+      const fijos = total(gastos.filter(g => g.fijo));
+      const porCat = {}; for (const g of gastos) porCat[g.categoria] = (porCat[g.categoria] || 0) + g.monto;
+      const costoVentas = margen ? Math.round(r.neto * (1 - margen.pct / 100)) : null;
+      const porPagar = compras.filter(c => !c.pagada);
+      const vencidas = porPagar.filter(c => c.vence && c.vence < hoy);
+      return json({ mes, desde: ini, hasta, ventas: r.neto, dias_con_ventas: r.dias_con_ventas, dias_con_cierre: r.dias_con_cierre, margen,
+        costo_ventas: costoVentas, gastos: total(gastos), gastos_fijos: fijos, gastos_por_categoria: porCat,
+        ganancia: margen ? r.neto - costoVentas - total(gastos) : null,
+        equilibrio: margen && margen.pct > 0 ? Math.round(fijos / (margen.pct / 100)) : null,
+        compras_mes: total(compras.filter(c => c.fecha.startsWith(mes))), por_pagar: total(porPagar), por_pagar_n: porPagar.length, vencidas: total(vencidas), vencidas_n: vencidas.length,
+        dias_credito_prom: (() => { const l = compras.filter(c => c.vence && c.fecha.startsWith(mes)); return l.length ? Math.round(l.reduce((s, c) => s + (Date.parse(c.vence) - Date.parse(c.fecha)) / 864e5, 0) / l.length) : null; })() });
+    }
     if (accion === "inventario") {
       const inv = await leerInv(store, amb);
       const ventas30 = await ventasEntre(store, amb, sumarDias(hoy, -29), hoy);
@@ -603,15 +680,187 @@ export default async (req, context) => {
     if (datos.fiado_limite != null && !entero(datos.fiado_limite, 0, 5000000)) return json({ error: "Límite inválido." }, 400);
     if (datos.fiado_plazo != null && !entero(datos.fiado_plazo, 1, 365)) return json({ error: "Plazo inválido (1 a 365 días)." }, 400);
     if (datos.meta_dia != null && !entero(datos.meta_dia, 0, 50000000)) return json({ error: "Meta inválida." }, 400);
+    if (datos.margen_promedio != null && !entero(datos.margen_promedio, 0, 90)) return json({ error: "Margen inválido (0 a 90%)." }, 400);
     const a = await leerDoc(store, `ajustes/${amb}`);
     if (datos.nombre != null) a.nombre = texto(datos.nombre, 30);
     if (datos.fiado_limite != null) a.fiado_limite = datos.fiado_limite;
     if (datos.fiado_plazo != null) a.fiado_plazo = datos.fiado_plazo;
     if (datos.meta_dia != null) a.meta_dia = datos.meta_dia;
+    if (datos.margen_promedio != null) a.margen_promedio = datos.margen_promedio;
     a.cambiado = new Date().toISOString();
     await escribirDoc(store, `ajustes/${amb}`, a);
     await auditar(store, amb, "ajustes", disp, Object.keys(datos).filter(x => x !== "accion").join(","));
-    await marcarCambio(); return json({ ok: true, nombre: a.nombre, fiado_limite: a.fiado_limite || 0, fiado_plazo: a.fiado_plazo || 30, meta_dia: a.meta_dia || 0 });
+    await marcarCambio(); return json({ ok: true, nombre: a.nombre, fiado_limite: a.fiado_limite || 0, fiado_plazo: a.fiado_plazo || 30, meta_dia: a.meta_dia || 0, margen_promedio: a.margen_promedio || 0 });
+  }
+
+  // ---------- Clientas (CRM) ----------
+  if (datos.accion === "clienta") {
+    const d = datos.clienta || {};
+    const nombre = texto(d.nombre, 40);
+    if (!nombre) return json({ error: "Escribe el nombre o un apodo de la clienta (sin teléfonos ni RUT)." }, 400);
+    if (!idCliente(d.id)) return json({ error: "Identificador inválido." }, 400);
+    const doc = await leerDoc(store, `clientas/${amb}`);
+    const igual = Object.values(doc).find(x => x.id !== d.id && normNombre(x.nombre) === normNombre(nombre));
+    if (igual) return json({ error: `Ya existe "${igual.nombre}". Ábrela desde la lista o agrega un apellido o apodo distinto.`, id: igual.id }, 409);
+    let c = doc[d.id];
+    if (!c) {
+      if (Object.keys(doc).length >= 1000) return json({ error: "Se llegó al máximo de 1000 clientas." }, 400);
+      c = doc[d.id] = { id: d.id, encargos: [], creada: new Date().toISOString(), dispositivo: disp };
+    }
+    Object.assign(c, { nombre, tallas: textoNota(d.tallas, 80), gustos: textoNota(d.gustos, 200), recomendada_por: texto(d.recomendada_por, 40), etiquetas: (Array.isArray(d.etiquetas) ? d.etiquetas : []).filter(x => ETIQUETAS_CLIENTA.includes(x)).slice(0, 6), nota: textoNota(d.nota, 200), cambiada: new Date().toISOString() });
+    await escribirDoc(store, `clientas/${amb}`, doc);
+    await auditar(store, amb, "clienta", disp, c.id);
+    await marcarCambio(); return json({ ok: true, clienta: c });
+  }
+  if (datos.accion === "encargo") {
+    // Encargo de una clienta (lo que pidió y no había): se agrega o se cambia su estado.
+    const e = datos.encargo || {};
+    if (!idCliente(datos.clienta) || !idNota(e.id)) return json({ error: "Datos inválidos." }, 400);
+    if (!ESTADOS_ENCARGO.includes(e.estado || "pedido")) return json({ error: "Estado inválido." }, 400);
+    if (e.cantidad != null && !entero(e.cantidad, 1, 200)) return json({ error: "Cantidad inválida." }, 400);
+    const doc = await leerDoc(store, `clientas/${amb}`);
+    const c = doc[datos.clienta];
+    if (!c) return json({ error: "Esa clienta no existe." }, 404);
+    c.encargos = c.encargos || [];
+    let x = c.encargos.find(y => y.id === e.id);
+    if (!x) {
+      const prenda = texto(e.prenda, 60);
+      if (!prenda) return json({ error: "Escribe qué prenda encargó." }, 400);
+      if (c.encargos.length >= 100) return json({ error: "Esta clienta tiene demasiados encargos." }, 400);
+      x = { id: e.id, prenda, talla: textoTalla(e.talla), cantidad: e.cantidad || 1, estado: "pedido", fecha: hoy, nota: textoNota(e.nota, 120) };
+      c.encargos.push(x);
+    } else {
+      if (e.prenda != null) x.prenda = texto(e.prenda, 60) || x.prenda;
+      if (e.talla != null) x.talla = textoTalla(e.talla);
+      if (e.cantidad != null) x.cantidad = e.cantidad;
+      if (e.nota != null) x.nota = textoNota(e.nota, 120);
+      if (e.estado) { x.estado = e.estado; x[`fecha_${e.estado}`] = hoy; }
+    }
+    await escribirDoc(store, `clientas/${amb}`, doc);
+    await auditar(store, amb, "encargo", disp, `${c.id} ${x.estado}`);
+    await marcarCambio(); return json({ ok: true, clienta: c });
+  }
+  if (datos.accion === "borrar_encargo") {
+    if (!idCliente(datos.clienta) || !idNota(datos.encargo)) return json({ error: "Datos inválidos." }, 400);
+    const doc = await leerDoc(store, `clientas/${amb}`);
+    const c = doc[datos.clienta];
+    if (!c || !(c.encargos || []).some(y => y.id === datos.encargo)) return json({ error: "Ese encargo no existe." }, 404);
+    c.encargos = c.encargos.filter(y => y.id !== datos.encargo);
+    await escribirDoc(store, `clientas/${amb}`, doc);
+    await auditar(store, amb, "borrar_encargo", disp, c.id);
+    await marcarCambio(); return json({ ok: true, clienta: c });
+  }
+  if (datos.accion === "borrar_clienta") {
+    // Si una clienta pide que se borren sus datos, o ya no viene. Queda respaldo en la papelera.
+    if (!idCliente(datos.clienta)) return json({ error: "Datos inválidos." }, 400);
+    const doc = await leerDoc(store, `clientas/${amb}`);
+    const c = doc[datos.clienta];
+    if (!c) return json({ error: "Esa clienta no existe." }, 404);
+    delete doc[c.id];
+    await escribirDoc(store, `clientas/${amb}`, doc);
+    await store.setJSON(`papelera/${amb}/clientas/${Date.now()}-${c.id}`, { ...c, borrada_por: disp });
+    await auditar(store, amb, "borrar_clienta", disp, c.id);
+    await marcarCambio(); return json({ ok: true });
+  }
+
+  // ---------- Innovación: qué le parece cada idea a la familia ----------
+  if (datos.accion === "idea") {
+    if (typeof datos.idea !== "string" || !/^[a-z0-9-]{2,30}$/.test(datos.idea)) return json({ error: "Idea inválida." }, 400);
+    if (datos.estado != null && !["", "quiero", "probando", "hecha", "ahora_no"].includes(datos.estado)) return json({ error: "Estado inválido." }, 400);
+    const doc = await leerDoc(store, `innovacion/${amb}`);
+    const x = doc[datos.idea] = doc[datos.idea] || {};
+    if (datos.estado != null) { x.estado = datos.estado; x.fecha = hoy; }
+    if (datos.nota != null) x.nota = textoNota(datos.nota, 300);
+    if (Object.keys(doc).length > 60) return json({ error: "Demasiadas ideas." }, 400);
+    await escribirDoc(store, `innovacion/${amb}`, doc);
+    await auditar(store, amb, "idea", disp, `${datos.idea} ${x.estado || ""}`);
+    await marcarCambio(); return json({ ok: true, ideas: doc });
+  }
+
+  // ---------- Ordenar la tienda (ERP): solo la dueña ----------
+  if (datos.accion === "proveedor") {
+    const d = datos.proveedor || {};
+    const nombre = texto(d.nombre, 50);
+    if (!nombre || !idNota(d.id)) return json({ error: "Escribe el nombre del proveedor." }, 400);
+    for (const [k, mx] of [["dias_credito", 180], ["dias_entrega", 120], ["descuento_pct", 30], ["descuento_dias", 90]]) if (d[k] != null && !entero(d[k], 0, mx)) return json({ error: "Revisa los números del proveedor." }, 400);
+    const doc = await leerDoc(store, `proveedores/${amb}`);
+    if (!doc[d.id] && Object.keys(doc).length >= 200) return json({ error: "Se llegó al máximo de 200 proveedores." }, 400);
+    doc[d.id] = { ...(doc[d.id] || { creado: new Date().toISOString() }), id: d.id, nombre, vende: textoNota(d.vende, 120), dias_credito: d.dias_credito ?? null, dias_entrega: d.dias_entrega ?? null, descuento_pct: d.descuento_pct ?? null, descuento_dias: d.descuento_dias ?? null, nota: textoNota(d.nota, 200) };
+    await escribirDoc(store, `proveedores/${amb}`, doc);
+    await auditar(store, amb, "proveedor", disp, d.id);
+    await marcarCambio(); return json({ ok: true, proveedor: doc[d.id] });
+  }
+  if (datos.accion === "borrar_proveedor") {
+    if (!idNota(datos.id)) return json({ error: "Datos inválidos." }, 400);
+    const doc = await leerDoc(store, `proveedores/${amb}`);
+    if (!doc[datos.id]) return json({ error: "Ese proveedor no existe." }, 404);
+    await store.setJSON(`papelera/${amb}/proveedores/${Date.now()}-${datos.id}`, { ...doc[datos.id], borrado_por: disp });
+    delete doc[datos.id];
+    await escribirDoc(store, `proveedores/${amb}`, doc);
+    await auditar(store, amb, "borrar_proveedor", disp, datos.id);
+    await marcarCambio(); return json({ ok: true });
+  }
+  if (datos.accion === "compra") {
+    const d = datos.compra || {};
+    if (!idNota(d.id) || !fechaValida(d.fecha) || d.fecha > hoy || d.fecha < sumarDias(hoy, -400)) return json({ error: "Revisa la fecha de la compra." }, 400);
+    if (!entero(d.monto, 1, 50000000)) return json({ error: "Escribe cuánto costó la compra." }, 400);
+    if (d.vence != null && d.vence !== "" && (!fechaValida(d.vence) || d.vence < d.fecha)) return json({ error: "La fecha para pagar no puede ser antes de la compra." }, 400);
+    if (d.medio != null && d.medio !== "" && !MEDIOS_PAGO_COMPRA.includes(d.medio)) return json({ error: "Medio de pago inválido." }, 400);
+    const doc = await leerDoc(store, `compras/${amb}`);
+    if (!doc[d.id] && Object.keys(doc).length >= 3000) return json({ error: "Se llegó al máximo de compras guardadas." }, 400);
+    const pagada = !!d.pagada;
+    doc[d.id] = { ...(doc[d.id] || { creada: new Date().toISOString() }), id: d.id, fecha: d.fecha, proveedor: idNota(d.proveedor) ? d.proveedor : null, detalle: textoNota(d.detalle, 160), monto: d.monto, pagada, vence: pagada ? null : (d.vence || null), fecha_pago: pagada ? (doc[d.id] && doc[d.id].fecha_pago) || d.fecha : null, medio: d.medio || null, nota: textoNota(d.nota, 160) };
+    await escribirDoc(store, `compras/${amb}`, doc);
+    await auditar(store, amb, "compra", disp, `${d.id} ${d.monto}`);
+    await marcarCambio(); return json({ ok: true, compra: doc[d.id] });
+  }
+  if (datos.accion === "pagar_compra") {
+    if (!idNota(datos.id)) return json({ error: "Datos inválidos." }, 400);
+    if (datos.medio != null && datos.medio !== "" && !MEDIOS_PAGO_COMPRA.includes(datos.medio)) return json({ error: "Medio de pago inválido." }, 400);
+    const doc = await leerDoc(store, `compras/${amb}`);
+    const c = doc[datos.id]; if (!c) return json({ error: "Esa compra no existe." }, 404);
+    c.pagada = true; c.fecha_pago = hoy; if (datos.medio) c.medio = datos.medio;
+    await escribirDoc(store, `compras/${amb}`, doc);
+    await auditar(store, amb, "pagar_compra", disp, datos.id);
+    await marcarCambio(); return json({ ok: true, compra: c });
+  }
+  if (datos.accion === "borrar_compra" || datos.accion === "borrar_gasto") {
+    const cual = datos.accion === "borrar_compra" ? "compras" : "gastos";
+    if (!idNota(datos.id)) return json({ error: "Datos inválidos." }, 400);
+    const doc = await leerDoc(store, `${cual}/${amb}`);
+    if (!doc[datos.id]) return json({ error: "No existe." }, 404);
+    await store.setJSON(`papelera/${amb}/${cual}/${Date.now()}-${datos.id}`, { ...doc[datos.id], borrado_por: disp });
+    delete doc[datos.id];
+    await escribirDoc(store, `${cual}/${amb}`, doc);
+    await auditar(store, amb, datos.accion, disp, datos.id);
+    await marcarCambio(); return json({ ok: true });
+  }
+  if (datos.accion === "gasto") {
+    const d = datos.gasto || {};
+    if (!idNota(d.id) || !fechaValida(d.fecha) || d.fecha > sumarDias(hoy, 31) || d.fecha < sumarDias(hoy, -400)) return json({ error: "Revisa la fecha del gasto." }, 400);
+    if (!CATEGORIAS_GASTO.includes(d.categoria)) return json({ error: "Elige de qué es el gasto." }, 400);
+    if (!entero(d.monto, 1, 50000000)) return json({ error: "Escribe cuánto fue el gasto." }, 400);
+    const doc = await leerDoc(store, `gastos/${amb}`);
+    if (!doc[d.id] && Object.keys(doc).length >= 5000) return json({ error: "Se llegó al máximo de gastos guardados." }, 400);
+    doc[d.id] = { id: d.id, fecha: d.fecha, categoria: d.categoria, detalle: textoNota(d.detalle, 120), monto: d.monto, fijo: !!d.fijo };
+    await escribirDoc(store, `gastos/${amb}`, doc);
+    await auditar(store, amb, "gasto", disp, `${d.id} ${d.monto}`);
+    await marcarCambio(); return json({ ok: true, gasto: doc[d.id] });
+  }
+  if (datos.accion === "copiar_gastos_fijos") {
+    // Copia al mes indicado los gastos fijos del mes anterior que todavía no estén (misma categoría y detalle).
+    if (typeof datos.mes !== "string" || !/^\d{4}-\d{2}$/.test(datos.mes)) return json({ error: "Mes inválido." }, 400);
+    const anterior = sumarDias(`${datos.mes}-01`, -1).slice(0, 7);
+    const doc = await leerDoc(store, `gastos/${amb}`);
+    const yaEsta = new Set(Object.values(doc).filter(g => g.fecha.startsWith(datos.mes)).map(g => g.categoria + "|" + g.detalle));
+    let n = 0;
+    for (const g of Object.values(doc).filter(g => g.fijo && g.fecha.startsWith(anterior))) {
+      if (yaEsta.has(g.categoria + "|" + g.detalle)) continue;
+      const id = ("g" + Date.now().toString(36) + azar(4)).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 20);
+      doc[id] = { ...g, id, fecha: `${datos.mes}-${g.fecha.slice(8, 10) > "28" ? "28" : g.fecha.slice(8, 10)}` }; n++;
+    }
+    if (n) { await escribirDoc(store, `gastos/${amb}`, doc); await auditar(store, amb, "copiar_gastos_fijos", disp, `${datos.mes} ${n}`); await marcarCambio(); }
+    return json({ ok: true, copiados: n });
   }
 
   if (datos.accion === "venta") {
@@ -635,6 +884,11 @@ export default async (req, context) => {
       if (!cid) avisos.push("No se pudo anotar el fiado: se llegó al máximo de 300 clientas. Revisa Fiados.");
       else w.fiado.cliente = cid;
       w.fiado_ok = true; await store.setJSON(k, w);
+    }
+    if (w.clienta && !w.clienta_ok) {
+      const cid = await conReintentos(() => asegurarClienta(store, amb, w.clienta, disp));
+      if (cid) w.clienta.id = cid;
+      w.clienta_ok = true; await store.setJSON(k, w);
     }
     if (!w.dia_ok) { await ventaEnDia(store, amb, w); w.dia_ok = true; await store.setJSON(k, w); }
     await marcarCambio(); return json({ ok: true, id: w.id, total: totalVenta(w), avisos, ...(previa ? { repetida: true } : {}) });
