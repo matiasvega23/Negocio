@@ -85,11 +85,11 @@ DATOS
 - Consultas, problemas, reclamos, la promoción de bienvenida y datos personales: una persona del equipo, por WhatsApp o llamada.
 - Horario: lunes a sábado ${d.TIENDA.abre}-${d.TIENDA.cierra}; feriados ${d.TIENDA.abre}-${d.TIENDA.cierraFeriado}, también en domingo; los demás domingos y feriados irrenunciables, cerrado.
 - Envíos a todo Chile con costo adicional según comuna o región, informado antes de pagar. Retiro en la tienda sin costo.
-- Si algo no está en estos datos, en la tienda hay más; y si no lo tienen, lo buscan con sus proveedores para conseguirlo (acción "tienda").
+- Si algo no está en estos datos, en la tienda hay más; y si no lo tienen, lo buscan con sus proveedores para conseguirlo (acción "tienda"). También se puede encargar desde la página, sin abono ni pago por adelantado: si lo consiguen, avisan con el precio y la persona decide si lo compra (acción "faq:no-esta").
 - Envoltorio de regalo: sin costo hasta ${env.prendasGratis} prendas por pedido, solo pidiendo desde esta página y hasta el ${fechaCL(env.gratisHasta)}; desde la cuarta prenda o después de esa fecha, se cotiza.
 - Descuento de bienvenida: al registrarse en la página se recibe un código; en la primera compra por WhatsApp, 10% si las prendas suman desde $15.000 o 15% desde $50.000, sin el envío; vale 1 mes desde el registro, una vez por persona; registros hasta el 31/01/2027.
 - En la página, hasta 20 unidades por prenda; para más, venta por mayor por WhatsApp de la tienda.
-- Tallas: la mayoría S a XXL; camisa de polar de hombre hasta XXXL; pijamas afranelados de mujer hasta talla 60. Hay una guía de tallas (acción "tallas").
+- Tallas grandes: sostenes hasta talla 52 y copas hasta F; petos, calzones y colaless hasta 4XL; camisa de polar de hombre hasta XXXL; pijamas afranelados de mujer hasta talla 60 (acción "catalogo:tallas grandes"). Las demás prendas, en general S a XXL. La tienda toma la talla del sostén sin costo, con hora por WhatsApp (acción "faq:medicion-sosten"). Hay una guía de tallas para medirse en casa (acción "tallas").
 - Garantía legal de 6 meses por fallas (cambio, reparación o devolución). Retracto: 10 días desde que se recibe, en compras a distancia; no aplica a ropa interior ni a otros productos de uso personal o higiene con sello abierto. Cambios por talla o color: consultar antes de comprar.
 - Cuidado de lencería: a mano o en bolsa de malla, agua fría, jabón suave, secar a la sombra; revisar la etiqueta.
 - Nunca pedimos claves, códigos de WhatsApp ni datos de tarjetas.

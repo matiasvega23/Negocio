@@ -1,7 +1,8 @@
 /* Angie's Secret: medición anónima de cómo se usa la página.
    - Cada navegador recibe un número al azar (no es tu nombre, teléfono ni correo).
    - Se cuentan visitas, de dónde llegan (Google, Instagram…), productos vistos, búsquedas, pedidos enviados,
-     preguntas al ayudante y errores de la página. Nunca se envía lo que escribes en el pedido ni en el registro.
+     preguntas al ayudante, la prenda y talla que se encargan (nunca el nombre) y errores de la página. Nunca se envía lo que
+     escribes en el pedido ni en el registro.
    - Si el navegador pide no ser rastreado (Global Privacy Control o "Do Not Track"), o la persona lo desactiva en
      el aviso de privacidad, no se mide nada. */
 (() => {

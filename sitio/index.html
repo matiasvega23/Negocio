@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Angie's Secret · versión 4.13 · 3 de noviembre de 2026 -->
+<!-- Angie's Secret · versión 4.14 · 6 de diciembre de 2026 -->
 <html lang="es-CL">
 <head>
 <meta charset="utf-8">
@@ -134,11 +134,37 @@
   <section class="datos" aria-label="Lo que ofrecemos">
     <div class="envoltura">
       <ul>
-        <li><span class="icono"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-regla"/></svg></span><div><strong>Tallas de la S a la XXL</strong><span>Pijamas de mujer hasta la talla 60.</span><button type="button" class="enlace-dato" data-guia-tallas>¿Cuál es mi talla?</button></div></li>
+        <li><span class="icono"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-regla"/></svg></span><div><strong>Aquí sí está tu talla</strong><span>Sostenes hasta la talla 52 y copa F, calzones hasta 4XL y pijamas de mujer hasta la talla 60.</span><a class="enlace-dato" href="#tu-talla">Ver tallas grandes</a></div></li>
         <li><span class="icono"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-camion"/></svg></span><div><strong>Envíos a todo Chile</strong><span>Con costo adicional según la comuna o región. Te lo confirmamos por WhatsApp antes de pagar.</span></div></li>
         <li><span class="icono"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-caja"/></svg></span><div><strong>Lo traemos a pedido</strong><span>Si no lo tenemos, lo buscamos para ti.</span></div></li>
         <li><span class="icono"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-regalo"/></svg></span><div><strong>Envolvemos tus regalos</strong><span data-envoltorio="dato">Sin costo hasta 3 prendas por pedido, solo si pides desde esta página y hasta el 24 de diciembre.</span><a class="enlace-dato" href="#regalo">Arma tu regalo</a></div></li>
       </ul>
+    </div>
+  </section>
+
+  <section class="tu-talla" id="tu-talla" aria-labelledby="titulo-tu-talla">
+    <div class="envoltura">
+      <div class="tu-talla-texto">
+        <h2 class="titulo" id="titulo-tu-talla">Aquí sí está tu talla</h2>
+        <p>Encontrar lencería y ropa cómoda en tallas grandes no debería ser difícil. Tenemos sostenes hasta la talla 52 y copas hasta la F, petos, calzones y colaless hasta 4XL, y pijamas de mujer hasta la talla 60.</p>
+        <div class="tu-talla-atajos">
+          <button type="button" class="boton boton-borde" data-buscar-talla="sostenes tallas grandes">Sostenes y petos</button>
+          <button type="button" class="boton boton-borde" data-buscar-talla="calzones colaless tallas grandes">Calzones y colaless</button>
+          <button type="button" class="boton boton-borde" data-buscar-talla="pijamas tallas grandes">Pijamas</button>
+          <button type="button" class="boton boton-principal" data-buscar-talla="tallas grandes">Ver todo en tallas grandes</button>
+        </div>
+        <p class="letra-chica">¿No ves tu talla? <a href="#encargo">Encárgala</a>: si no la tenemos, la buscamos con nuestros proveedores, sin que pagues nada por adelantado.</p>
+      </div>
+      <div class="medicion-sosten" id="medicion">
+        <h3>Te tomamos la talla del sostén</h3>
+        <p>Sin costo, en la tienda y en pocos minutos. Te medimos con huincha, sobre ropa delgada, y te mostramos los modelos que mejor te quedan.</p>
+        <form id="form-medicion" class="medicion-form">
+          <div class="campo"><label for="med-dia">Día</label><select id="med-dia"></select></div>
+          <div class="campo"><label for="med-hora">Horario</label><select id="med-hora"></select></div>
+          <a class="boton boton-wsp" id="med-enviar" href="https://wa.me/56995709114" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wsp"/></svg>Pedir hora por WhatsApp</a>
+        </form>
+        <p class="letra-chica">Te confirmamos la hora por WhatsApp. También puedes pasar sin hora y te atendemos apenas podamos. <button type="button" class="boton-texto en-linea" data-guia-tallas>¿Prefieres medirte en casa?</button></p>
+      </div>
     </div>
   </section>
 
@@ -210,15 +236,32 @@
   <section class="encargo" id="encargo" aria-labelledby="titulo-encargo">
     <div class="envoltura">
       <div>
-        <h2 class="titulo" id="titulo-encargo">¿Buscas algo que no ves aquí?</h2>
-        <p>En la tienda hay mucho más de lo que cabe en esta página. Y si no lo tenemos, lo buscamos con nuestros proveedores para conseguírtelo: cuéntanos qué buscas, la talla y el color.</p>
+        <h2 class="titulo" id="titulo-encargo">¿Buscas algo que no ves aquí? Encárgalo</h2>
+        <p>En la tienda hay mucho más de lo que cabe en esta página. Y si no lo tenemos, lo buscamos con nuestros proveedores para conseguírtelo.</p>
+        <ul class="encargo-promesa">
+          <li><strong>Sin abono ni pago por adelantado.</strong></li>
+          <li>Si lo conseguimos, te avisamos por WhatsApp con el precio.</li>
+          <li>Tú decides si lo compras.</li>
+        </ul>
         <p class="por-mayor" id="por-mayor">¿Compras para tu negocio, un evento o un grupo? También vendemos por mayor. <a href="https://wa.me/56995709114" data-wsp="Hola Angie's Secret 👋 Quiero consultar por venta por mayor. Prendas, tallas y cantidades: " data-mayor target="_blank" rel="noopener">Consultar precio por mayor</a></p>
       </div>
-      <div class="acciones">
-        <a class="boton boton-wsp" id="encargo-wsp" data-wsp="Hola Angie's Secret 👋 Estoy buscando: " href="https://wa.me/56995709114" target="_blank" rel="noopener">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wsp"/></svg>Pedir algo especial
-        </a>
-      </div>
+      <form class="encargo-form" id="form-encargo" novalidate>
+        <div class="campo"><label for="enc-que">¿Qué buscas?</label><input id="enc-que" type="text" maxlength="80" autocomplete="off" placeholder="Ej: sostén sin barba, pijama de polar" required></div>
+        <p class="enc-error" id="enc-error" role="alert" hidden>Cuéntanos qué prenda buscas.</p>
+        <div class="campo-fila">
+          <div class="campo"><label for="enc-talla">Talla</label><input id="enc-talla" type="text" maxlength="20" autocomplete="off" placeholder="Ej: 48 o XL"></div>
+          <div class="campo"><label for="enc-color">Color</label><input id="enc-color" type="text" maxlength="30" autocomplete="off" placeholder="Ej: negro o piel"></div>
+        </div>
+        <div class="campo-fila">
+          <div class="campo"><label for="enc-cant">Cantidad</label><input id="enc-cant" type="number" inputmode="numeric" min="1" max="50" value="1"></div>
+          <div class="campo"><label for="enc-para">Para</label><select id="enc-para"><option value="">Elegir (opcional)</option><option value="mujer">Mujer</option><option value="hombre">Hombre</option><option value="ninos">Niña o niño</option></select></div>
+        </div>
+        <div class="campo"><label for="enc-cuando">¿Para cuándo lo necesitas?</label><select id="enc-cuando"><option value="sin_apuro">Sin apuro</option><option value="pronto">Lo antes posible</option><option value="fecha">Para una fecha</option></select></div>
+        <div class="campo" id="enc-fecha-campo" hidden><label for="enc-fecha">Fecha</label><input id="enc-fecha" type="date"></div>
+        <div class="campo"><label for="enc-nombre">Tu nombre (opcional)</label><input id="enc-nombre" type="text" maxlength="40" autocomplete="given-name"></div>
+        <a class="boton boton-wsp" id="encargo-wsp" href="https://wa.me/56995709114" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wsp"/></svg>Enviar encargo por WhatsApp</a>
+        <p class="letra-chica">Tu encargo se envía como mensaje de WhatsApp a la tienda. Esta página no guarda tu nombre.</p>
+      </form>
     </div>
   </section>
 

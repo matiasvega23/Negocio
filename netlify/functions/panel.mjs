@@ -4,6 +4,7 @@
 import { getStore } from "@netlify/blobs";
 import { ambiente, json, contar, ahoraChile } from "../lib/comun.mjs";
 import { resumenPeriodo, combinar, presentar } from "../lib/resumen.mjs";
+import { rankingDemanda, faltasCaja, desdeDias } from "../lib/demanda.mjs";
 
 let fallidos = 0, ventana = 0;
 function igual(a, b) {
@@ -34,8 +35,11 @@ export default async (req) => {
     avisos_csp_hoy: await contar(vigia, `csp/${amb}/${fecha}/`),
     alertas_hoy: await contar(vigia, `alertas/${amb}/${fecha}/`)
   };
+  // Lo que piden y no hay: señales de la página + productos que faltan anotados en la Caja (la Caja usa "prod" también en prueba).
+  const total = combinar(porDia);
+  const faltas = await faltasCaja(getStore("caja"), amb === "local" ? "local" : "prod", desdeDias(fecha, dias));
   return json({
-    ambiente: amb, dias, total: presentar(combinar(porDia)),
+    ambiente: amb, dias, total: presentar(total), demanda: rankingDemanda(total, faltas),
     por_dia: porDia.map(d => ({ fecha: d.fecha, visitas: d.sesiones, visitantes: d.visitantes, pedidos: d.pedidos.enviados, registros: d.registros.ok })),
     seguridad
   });

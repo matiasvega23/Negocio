@@ -197,6 +197,16 @@ function tieneTalla(p, talla) {
   if (talla === "unica" || talla === "especial") return d.especial || null;
   return d.letras.size ? d.letras.has(talla) : null;
 }
+// Tallas grandes (versión 4.14): "tallas grandes", "talla amplia", "plus size". Cuenta como talla grande una prenda de adulto
+// cuya ficha dice copa DD, E o F, 3XL o más, o una talla en número desde la 46 (las calcetas no, porque su número es el del pie).
+const TALLA_AMPLIA = /\btallas? (?:extra ?)?(?:grandes?|amplias?)\b|\bplus ?size\b/;
+function esTallaAmplia(p) {
+  if (esDeNinos(p) || p.cat === "calcetas") return false;
+  const d = tallasFicha(p);
+  if ([...d.copas].some(c => /^(dd|e|f)$/.test(c))) return true;
+  if ([...d.letras].some(l => /^[3-5]xl$/.test(l))) return true;
+  return d.nums.some(([, b]) => b >= 46);
+}
 // Palabras de lencería: con ellas la búsqueda muestra solo prendas de adultos ("peto" sí incluye los de niña).
 const LENCERIA = /\b(sosten\w*|bra|bras|brasier\w*|bracier\w*|brassier\w*|sujetador\w*|corpin\w*|colal\w*|tangas?|hilos?|cachetero\w*|bikinis?|pantaletas?|encaje\w*|sexy|lenceria|babydoll|camison\w*|portaligas|transparen\w*|fajas?|reductor\w*|modelador\w*|cinturillas?|body|bodys|conjuntos?|push|copas?|maternal\w*)\b/;
 const esLenceria = (texto, usadas) => LENCERIA.test(texto) || usadas.some(u => ["lencería", "fajas"].includes(u.etiqueta) || (u.etiqueta === "sostenes" && u.f !== fon("peto")));
@@ -206,8 +216,9 @@ function buscarInteligente(consulta) {
   const q = String(consulta || "").trim();
   if (cacheBusqueda.has(q)) return cacheBusqueda.get(q);
   if (!indice) crearIndice();
-  const pedida = tallaPedida(q);
-  const texto = norm(q).replace(pedida ? pedida.texto : /$^/, " ").replace(/ropa interior/g, "interior").replace(/baby ?doll/g, "babydoll").replace(/cuello (alto|tortuga)/g, "beatle");
+  const amplia = TALLA_AMPLIA.test(norm(q));
+  const pedida = amplia ? null : tallaPedida(q);
+  const texto = norm(q).replace(TALLA_AMPLIA, " ").replace(pedida ? pedida.texto : /$^/, " ").replace(/ropa interior/g, "interior").replace(/baby ?doll/g, "babydoll").replace(/cuello (alto|tortuga)/g, "beatle");
   const palabras = texto.split(/[^a-z]+/).filter(w => w.length > 1 && !PARADAS.has(w));
   let publico = null;
   const contenido = [];
@@ -270,6 +281,13 @@ function buscarInteligente(consulta) {
     talla = { pedida: pedida.talla.toUpperCase(), confirmadas: si.length, sinDato: nose.length };
     entendido.push(`talla ${talla.pedida}`);
   }
+  // Tallas grandes: solo prendas de adultos que según su ficha llegan a tallas grandes. Sin otra palabra, todas ellas.
+  if (amplia && publico !== "ninos") {
+    const base = usadas.length || publico ? lista : (desconocidas.length ? [] : PRODUCTOS);
+    const si = base.filter(esTallaAmplia);
+    if (si.length || !usadas.length) lista = si;
+    entendido.push("tallas grandes");
+  }
   if (publico) entendido.push(publico === "ninos" ? "ropa para niños" : `para ${publico}`);
   // Regla de la marca: si la búsqueda es para niños, no se repite ninguna otra palabra (por ejemplo, de ropa interior).
   if (publico === "ninos") entendido.splice(0, entendido.length, "ropa para niños");
@@ -305,12 +323,13 @@ const tiendaExacta = q => { const t = enTienda(q).filter(x => x.completo); retur
 // Regla de venta: si lo tenemos, se muestra; si no, que nos escriba y lo buscamos con los proveedores para conseguírselo.
 const PROMESA_CONSEGUIR = "si no lo tenemos, lo buscamos con nuestros proveedores para conseguírtelo";
 function pedirPorWhatsApp(q) { return wspUrl(`Hola Angie's Secret 👋 Estoy buscando: ${q}. ¿Lo tienen o me lo pueden conseguir? Talla y color: `); }
+const enlaceEncargo = q => `<a class="boton-texto" href="#encargo" data-encargar="${esc(q)}">Encargarlo, sin pagar nada por adelantado</a>`;
 const iconoWsp = '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wsp"/></svg>';
 function bloqueConseguir(q, titulo) {
   const t = tiendaExacta(q);
   return `<div class="conseguir">${t.length ? `<p><strong>En la tienda también hay</strong> ${esc(listaTienda(t))}.</p>` : ""}
     <p>${titulo || "¿No ves exactamente lo que buscas?"} Escríbenos: te mostramos lo que hay en la tienda y, ${PROMESA_CONSEGUIR}.</p>
-    <a class="boton boton-wsp" href="${pedirPorWhatsApp(q)}" target="_blank" rel="noopener">${iconoWsp}Pedir «${esc(q)}» por WhatsApp</a></div>`;
+    <a class="boton boton-wsp" href="${pedirPorWhatsApp(q)}" data-q="${esc(q)}" target="_blank" rel="noopener">${iconoWsp}Pedir «${esc(q)}» por WhatsApp</a><p class="encargar-otro">${enlaceEncargo(q)}</p></div>`;
 }
 const listaTienda = its => its.map(x => x.n.charAt(0).toLowerCase() + x.n.slice(1)).join(", ").replace(/, ([^,]*)$/, " y $1");
 
@@ -439,20 +458,19 @@ function irAlCatalogo(r) {
 function pintarSugerencias(q) {
   if (q.length < 2) { panelPortada.hidden = true; panelPortada.innerHTML = ""; return; }
   const r = buscarInteligente(q);
-  const encargo = $("#encargo-wsp"); if (encargo) encargo.href = pedirPorWhatsApp(q);
   const entendimos = r.entendido.length ? `<p class="entendimos">Entendimos: <strong>${r.entendido.map(esc).join(" · ")}</strong></p>` : "";
   const regalo = r.regalo ? `<p class="letra-chica">¿Es para regalo? <a href="#regalo">Arma tu regalo</a>. ${esc(textoEnvoltorio("dato"))}</p>` : "";
   if (!r.lista.length) {
     const tienda = enTienda(q).slice(0, 6);
     panelPortada.innerHTML = `${entendimos}<p class="sin-resultado">${tienda.length ? `«${esc(q)}» todavía no tiene foto en la página, pero <strong>en la tienda sí tenemos ${esc(listaTienda(tienda))}</strong>. Pídelo por WhatsApp y te confirmamos tallas, colores y precio.` : `No vemos «${esc(q)}» en el catálogo de la página. Escríbenos: te mostramos lo que hay en la tienda y, ${PROMESA_CONSEGUIR}.`}</p>
-      <div class="acciones-sugerencia conseguir-portada"><a class="boton boton-wsp" href="${pedirPorWhatsApp(q)}" target="_blank" rel="noopener">${iconoWsp}Pedir «${esc(q)}» por WhatsApp</a><a class="boton-texto" href="#encargo">Ver pedidos especiales</a></div>`;
+      <div class="acciones-sugerencia conseguir-portada"><a class="boton boton-wsp" href="${pedirPorWhatsApp(q)}" data-q="${esc(q)}" target="_blank" rel="noopener">${iconoWsp}Pedir «${esc(q)}» por WhatsApp</a>${enlaceEncargo(q)}</div>`;
   } else {
     // Los resultados se muestran como opciones, sin decir cuántos hay. Las de niños, en su propia fila.
     const fila = ps => `<ul class="sugerencias-lista">${ps.map(p => `<li><button type="button" data-abrir-sugerencia="${p.id}"><img src="${foto(p.fotos[0])}" alt="" width="44" height="55" loading="lazy" decoding="async"><span>${esc(p.n)}</span></button></li>`).join("")}</ul>`;
     const otro = r.otro.length ? `<p class="sugerencias-otro">${esDeNinos(r.otro[0]) ? "Para niñas y niños" : "Para adultos"}</p>${fila(r.otro.slice(0, 2))}` : "";
     panelPortada.innerHTML = `${entendimos}${fila(r.principal.slice(0, r.otro.length ? 3 : 4))}${otro}
       ${regalo}<button type="submit" class="boton boton-principal">${r.lista.length === 1 ? "Verlo en el catálogo" : "Ver todas las opciones en el catálogo"}</button>
-      <p class="letra-chica conseguir-portada">${r.desconocidas.length ? `No reconocimos «${esc(r.desconocidas.join(" "))}». ` : "¿No es exactamente lo que buscas? "}<a href="${pedirPorWhatsApp(q)}" target="_blank" rel="noopener">Escríbenos</a> y, ${PROMESA_CONSEGUIR}.</p>`;
+      <p class="letra-chica conseguir-portada">${r.desconocidas.length ? `No reconocimos «${esc(r.desconocidas.join(" "))}». ` : "¿No es exactamente lo que buscas? "}<a href="${pedirPorWhatsApp(q)}" data-q="${esc(q)}" target="_blank" rel="noopener">Escríbenos</a> y, ${PROMESA_CONSEGUIR}. También puedes <a href="#encargo" data-encargar="${esc(q)}">encargarlo aquí</a>.</p>`;
   }
   panelPortada.hidden = false;
 }
@@ -1050,13 +1068,122 @@ document.querySelectorAll("[data-wsp]").forEach(a => { a.href = wspUrl(a.dataset
 document.querySelectorAll("[data-wspc]").forEach(a => { a.href = wspConsultas(a.dataset.wspc); });
 document.querySelectorAll("[data-envoltorio]").forEach(s => { s.textContent = textoEnvoltorio(s.dataset.envoltorio); });
 // Qué botones de WhatsApp se usan más (sin el contenido del mensaje).
-const LUGAR_WSP = [[".conseguir, .conseguir-portada", "conseguir"], ["#ventana-pedido", "pedido"], ["#ventana-producto", "ficha"], ["#ventana-tallas", "tallas"], [".cabecera", "cabecera"], [".portada", "portada"], ["#regalo", "regalo"], ["#encargo", "encargo"], ["#visitanos", "visita"], ["#aviso-temporada", "aviso"], ["#ayudante", "ayudante"], ["#preguntas", "faq"], ["#sugerencias-portada", "sugerencia"], ["#listado", "vacio"]];
+const LUGAR_WSP = [["#medicion", "medicion"], ["#tu-talla", "tu_talla"], [".conseguir, .conseguir-portada", "conseguir"], ["#ventana-pedido", "pedido"], ["#ventana-producto", "ficha"], ["#ventana-tallas", "tallas"], [".cabecera", "cabecera"], [".portada", "portada"], ["#regalo", "regalo"], ["#encargo", "encargo"], ["#visitanos", "visita"], ["#aviso-temporada", "aviso"], ["#ayudante", "ayudante"], ["#preguntas", "faq"], ["#sugerencias-portada", "sugerencia"], ["#listado", "vacio"]];
 document.addEventListener("click", e => {
   const a = e.target.closest('a[href*="wa.me/"]'); if (!a) return;
   if (a.matches("[data-mayor]")) medir("mayor");
   const l = LUGAR_WSP.find(([s]) => a.closest(s));
   medir("wsp", { lugar: a.matches("[data-mayor]") ? "mayor" : l ? l[1] : "otro" });
+  // Lo que pidieron conseguir por WhatsApp desde una búsqueda (solo el texto buscado): señal de demanda para comprar.
+  if (a.dataset.q) medir("pedir_conseguir", { q: a.dataset.q });
 }, true);
+
+/* ---------- Tu talla (versión 4.14) ----------
+   Posicionamiento: "aquí sí está tu talla". Los atajos buscan en el catálogo las prendas de adulto que llegan a tallas grandes
+   según su ficha. Además, la tienda toma la talla del sostén sin costo: se pide hora por WhatsApp (la página no guarda nada). */
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-buscar-talla]"); if (!b) return;
+  const r = buscarInteligente(b.dataset.buscarTalla);
+  medir("tu_talla");
+  irAlCatalogo(r);
+});
+const DIAS_SEMANA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const diaConFecha = (f, dow) => `${DIAS_SEMANA[dow]} ${+f.slice(8, 10)} de ${MESES[+f.slice(5, 7) - 1]}`;
+// Próximos días de atención (hasta 6) con franjas de 3 horas dentro del horario. Hoy, solo las franjas que aún no terminan.
+function diasMedicion() {
+  const t = ahora(), dias = [];
+  for (let i = 0; i < 14 && dias.length < 6; i++) {
+    const f = sumarDias(t.fecha, i), dow = (t.dow + i) % 7, h = horarioDe(f, dow);
+    if (!h) continue;
+    const franjas = [];
+    for (let a = h[0]; a < h[1]; a += 180) {
+      const b = Math.min(a + 180, h[1]);
+      if (i === 0 && b - 30 <= t.min) continue;
+      franjas.push([a, b]);
+    }
+    if (!franjas.length) continue;
+    const nombre = diaConFecha(f, dow);
+    const corto = `${DIAS_SEMANA[dow]} ${+f.slice(8, 10)} ${MESES[+f.slice(5, 7) - 1].slice(0, 3)}.`;
+    dias.push({ f, texto: (i === 0 ? "Hoy, " : i === 1 ? "Mañana, " : "") + corto + (h[2] ? " (feriado, hasta " + hora(h[1]) + ")" : ""), nombre, franjas });
+  }
+  return dias;
+}
+const formMedicion = $("#form-medicion");
+if (formMedicion) {
+  const selDia = $("#med-dia"), selHora = $("#med-hora"), enviar = $("#med-enviar");
+  let dias = diasMedicion();
+  const pintarHoras = () => {
+    const d = dias[selDia.selectedIndex] || dias[0];
+    selHora.innerHTML = d ? d.franjas.map(([a, b]) => `<option>entre las ${hora(a)} y las ${hora(b)}</option>`).join("") : "";
+    actualizar();
+  };
+  const actualizar = () => {
+    const d = dias[selDia.selectedIndex];
+    enviar.href = wspUrl(d ? `Hola Angie's Secret 👋 Quiero pedir hora para que me tomen la talla del sostén. Día: ${d.nombre}. Horario: ${selHora.value}. ¿Me confirman?`
+      : "Hola Angie's Secret 👋 Quiero pedir hora para que me tomen la talla del sostén. ¿Qué día y hora tienen?");
+  };
+  const pintarDias = () => { dias = diasMedicion(); selDia.innerHTML = dias.map(d => `<option value="${d.f}">${esc(d.texto)}</option>`).join(""); pintarHoras(); };
+  pintarDias();
+  selDia.addEventListener("change", pintarHoras);
+  selHora.addEventListener("change", actualizar);
+  // Si la página quedó abierta de un día para otro, se recalculan los días al volver.
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && dias.length && dias[0].f < ahora().fecha) pintarDias(); });
+  enviar.addEventListener("click", () => medir("medicion_hora"));
+}
+
+/* ---------- Encargos sin abono (versión 4.14) ----------
+   La clienta cuenta qué busca; el mensaje va por WhatsApp a la tienda. Sin abono ni pago por adelantado: si se consigue, la tienda
+   avisa con el precio y ella decide. La página no guarda el nombre; solo cuenta, sin datos personales, qué prenda y talla se encargan. */
+const formEncargo = $("#form-encargo");
+if (formEncargo) {
+  const v = id => $(id).value.trim();
+  const CUANDO = { sin_apuro: "sin apuro", pronto: "lo antes posible", fecha: "para una fecha" };
+  const PARA = { mujer: "mujer", hombre: "hombre", ninos: "niña o niño" };
+  const mensajeEncargo = () => {
+    const cant = Math.max(1, Math.min(50, parseInt(v("#enc-cant"), 10) || 1)), cuando = $("#enc-cuando").value, fecha = v("#enc-fecha");
+    const l = [`Hola Angie's Secret 👋 Quiero encargar: ${v("#enc-que")}`];
+    if ($("#enc-para").value) l.push(`Para: ${PARA[$("#enc-para").value]}`);
+    if (v("#enc-talla")) l.push(`Talla: ${v("#enc-talla")}`);
+    if (v("#enc-color")) l.push(`Color: ${v("#enc-color")}`);
+    l.push(`Cantidad: ${cant}`);
+    l.push(`Lo necesito: ${cuando === "fecha" && fecha ? `antes del ${+fecha.slice(8, 10)} de ${MESES[+fecha.slice(5, 7) - 1]}` : CUANDO[cuando]}`);
+    if (v("#enc-nombre")) l.push(`Mi nombre: ${v("#enc-nombre")}`);
+    l.push("Entiendo que es sin abono: si lo consiguen, me avisan con el precio y decido si lo compro.");
+    return l.join("\n");
+  };
+  const enviar = $("#encargo-wsp");
+  const actualizar = () => {
+    $("#enc-fecha-campo").hidden = $("#enc-cuando").value !== "fecha";
+    if (v("#enc-que").length >= 2) $("#enc-error").hidden = true;
+    enviar.href = wspUrl(mensajeEncargo());
+  };
+  const hoyF = ahora().fecha;
+  $("#enc-fecha").min = sumarDias(hoyF, 1); $("#enc-fecha").max = sumarDias(hoyF, 365);
+  formEncargo.addEventListener("input", actualizar);
+  formEncargo.addEventListener("change", actualizar);
+  formEncargo.addEventListener("submit", e => e.preventDefault());
+  actualizar();
+  enviar.addEventListener("click", e => {
+    const que = v("#enc-que");
+    if (que.length < 2) { e.preventDefault(); e.stopPropagation(); $("#enc-error").hidden = false; $("#enc-que").focus(); return; }
+    if (revisarTexto(que, "encargo")) { e.preventDefault(); e.stopPropagation(); return; }
+    $("#enc-error").hidden = true;
+    actualizar();
+    // A la medición va solo la prenda: se quitan las palabras con mayúscula después de la primera (suelen ser nombres).
+    const prenda = que.split(/\s+/).filter((w, i) => i === 0 || !/^[A-ZÁÉÍÓÚÑ]/.test(w)).join(" ");
+    medir("encargo", { q: prenda, talla: v("#enc-talla"), para: $("#enc-para").value, cuando: $("#enc-cuando").value });
+  });
+  $("#enc-que").addEventListener("input", () => { if (v("#enc-que").length >= 2) $("#enc-error").hidden = true; });
+  // Desde una búsqueda sin resultado: "Encargarlo" deja escrito lo que se buscó.
+  document.addEventListener("click", e => {
+    const a = e.target.closest("[data-encargar]"); if (!a) return;
+    const t = tallaPedida(a.dataset.encargar);
+    $("#enc-que").value = (t ? a.dataset.encargar.replace(/\s*\btallas?\s*(n(ro|[uú]mero)?\.?\s*)?\S+/i, "") : a.dataset.encargar).trim().slice(0, 80);
+    if (t && !v("#enc-talla")) $("#enc-talla").value = t.talla.toUpperCase();
+    actualizar();
+    setTimeout(() => $("#enc-talla").focus({ preventScroll: true }), 600);
+  });
+}
 
 /* ---------- Preguntas frecuentes ----------
    Las preguntas están en js/datos.js (PREGUNTAS_FRECUENTES). El ayudante usa las mismas respuestas. */

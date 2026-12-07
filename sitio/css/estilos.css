@@ -571,3 +571,31 @@ html.letra-grande dialog { zoom: 1.15; max-width: min(835px, calc((100vw - 32px)
   html.letra-grande :is(main, .pie) { zoom: 1.05; }
 }
 .productos > li { min-width: 0; }
+
+/* Tu talla y medición del sostén (versión 4.14) */
+.tu-talla { padding: 48px 0; }
+.tu-talla .envoltura { display: grid; gap: 26px; }
+@media (min-width: 900px) { .tu-talla .envoltura { grid-template-columns: 1.25fr 1fr; align-items: start; } }
+.tu-talla-texto p { margin: 0 0 16px; max-width: 58ch; }
+.tu-talla-atajos { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 16px; }
+.tu-talla-atajos .boton { flex: 1 1 calc(50% - 10px); min-width: 0; font-size: 1rem; padding: .55em .8em; line-height: 1.2; }
+@media (min-width: 600px) { .tu-talla-atajos .boton { flex: 0 1 auto; } }
+.medicion-sosten { padding: 22px; border-radius: 18px; background: var(--rubor); border: 2px solid var(--linea); }
+.medicion-sosten h3 { margin: 0 0 6px; font: 700 1.7rem/1.1 var(--f-tit); color: var(--noche); }
+.medicion-sosten p { margin: 0 0 4px; }
+.medicion-form { display: grid; gap: 0; margin-bottom: 14px; }
+.medicion-form .boton { margin-top: 18px; }
+.campo select { width: 100%; min-height: 50px; padding: .55em .8em; border: 2px solid var(--linea); border-radius: 10px; background: #fff; color: var(--tinta); font: 1.0625rem var(--f-txt); }
+/* Encargos (versión 4.14) */
+.encargo-promesa { list-style: none; margin: 16px 0; padding: 0; display: grid; gap: 6px; }
+.encargo-promesa li { position: relative; padding-left: 28px; }
+.encargo-promesa li::before { content: "✓"; position: absolute; left: 0; top: 0; color: var(--oro); font-weight: 700; }
+.encargo-promesa strong { color: #fff; }
+.encargo .por-mayor { margin-top: 18px; }
+.encargo-form { background: #fff; color: var(--tinta); border-radius: 18px; padding: 6px 18px 18px; }
+.encargo-form .campo { margin-top: 14px; }
+.encargo-form .boton { width: 100%; margin-top: 18px; }
+.encargo-form .letra-chica { color: var(--suave); margin: 10px 0 0; max-width: none; }
+.campo-fila { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.enc-error { margin: 8px 0 0 !important; color: var(--cerrado); font-weight: 700; }
+.encargar-otro { margin: 12px 0 0 !important; }

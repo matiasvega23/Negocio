@@ -95,6 +95,15 @@ Lo que se ajustó en el sitio:
 - Retracto según el reglamento de 2024: ropa interior y productos de higiene solo si se abrió el sello después de la entrega (sin "trajes de baño"); en la tienda, si se compra por catálogo sin ver la prenda, también hay retracto.
 - Términos versión 2 (quién vende, mayores de 18, solo Chile, fotos referenciales, retiro de contenido a pedido del dueño, tribunal del domicilio del consumidor) y privacidad versión 5 (lo que guarda el navegador, base legal de cada uso, menores de edad, Ley 21.719).
 
+## Tallas grandes, medición del sostén, encargos sin abono y "lo que piden y no hay" (versión 4.14, 6 de diciembre de 2026)
+
+- **Aquí sí está tu talla** (sección `#tu-talla` y primer dato de la portada): sostenes hasta talla 52 y copa F, petos, calzones y colaless hasta 4XL y pijamas de mujer hasta la talla 60 (datos verificados en `PRODUCTOS`). Los atajos buscan en el catálogo. El buscador entiende "tallas grandes", "talla amplia" y "plus size": muestra solo prendas de adulto cuya ficha llega a copa DD/E/F, 3XL o más, o talla en número desde la 46 (las calcetas no cuentan). Nunca muestra ropa de niños.
+- **Te tomamos la talla del sostén** (`#medicion`): sin costo, en la tienda. La clienta elige día (próximos 6 días de atención según el horario y los feriados de `datos.js`) y una franja de 3 horas, y se arma el mensaje de WhatsApp para pedir hora. La página no guarda nada.
+- **Encargos sin abono** (`#encargo`): formulario con qué busca, talla, color, cantidad, para quién, para cuándo y nombre opcional; se envía como mensaje de WhatsApp. Sin abono ni pago por adelantado: si se consigue, la tienda avisa con el precio y la clienta decide. Las búsquedas sin resultado ofrecen "Encargarlo", que deja escrito lo buscado.
+- **Lo que piden y no tenemos** (panel privado y resumen semanal por correo): ranking que junta encargos (3 puntos), productos que faltan anotados en la Caja (3), lo pedido por WhatsApp desde una búsqueda (2) y búsquedas sin resultado (1). Agrupa por prenda (`netlify/lib/demanda.mjs`) y muestra las tallas pedidas.
+- Privacidad: a la medición anónima van solo la prenda y la talla del encargo; el nombre nunca. La página quita las palabras con mayúscula después de la primera y el servidor quita lo que sigue a "para" si no es una palabra común (mi, hija, regalo...). Búsquedas y pedidos por WhatsApp que aparecen una sola vez no se muestran. Aviso de privacidad actualizado (diciembre de 2026).
+- Ayudante y preguntas frecuentes: "¿Tienen tallas grandes?", "¿Me pueden tomar la talla del sostén?" (nueva) y "Busco algo que no está en la página" actualizadas; la IA conoce las tallas grandes, la medición y los encargos.
+
 ## Buscador que vende (versión 4.10)
 
 - Si lo tenemos, se muestra; si no, se ofrece conseguirlo: toda búsqueda termina con "¿No ves exactamente lo que buscas? Escríbenos... si no lo tenemos, lo buscamos con nuestros proveedores para conseguírtelo" y un botón de WhatsApp con lo buscado ya escrito. Si la tienda tiene la prenda sin foto (PRODUCTOS_TIENDA), lo dice.

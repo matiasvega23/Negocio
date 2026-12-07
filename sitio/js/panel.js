@@ -10,6 +10,10 @@
     const max = Math.max(1, ...lista.map(x => x[1]));
     return `<div class="tabla"><h3>${esc(titulo)}</h3>${lista.length ? `<table>${lista.map(([k, v]) => `<tr><td>${esc(nombres[k] || k)}<span class="barra" style="width:${Math.round((v / max) * 100)}%"></span></td><td>${esc(v)}</td></tr>`).join("")}</table>` : `<p class="letra-chica">Sin datos todavía.</p>`}</div>`;
   }
+  function demanda(lista) {
+    if (!lista.length) return `<div class="tabla"><p class="letra-chica">Todavía no hay encargos, búsquedas repetidas sin resultado ni productos que falten en este período.</p></div>`;
+    return `<div class="tabla tabla-demanda"><table><thead><tr><th>Prenda</th><th>Encargos</th><th>Falta en tienda</th><th>Pedidos WhatsApp</th><th>Búsquedas</th><th>Tallas</th><th>Puntaje</th></tr></thead><tbody>${lista.map(x => `<tr><td>${esc(x.prenda)}</td><td>${x.encargos || ""}</td><td>${x.faltas_tienda || ""}</td><td>${x.pedidos_whatsapp || ""}</td><td>${x.busquedas_sin_resultado || ""}</td><td>${esc(x.tallas.join(", "))}</td><td><b>${x.puntaje}</b></td></tr>`).join("")}</tbody></table></div>`;
+  }
   async function cargar() {
     const clave = $("#clave").value.trim();
     const r = await fetch(`/api/panel?dias=${$("#dias").value}&amb=${$("#amb").value}`, { headers: { "x-clave": clave }, cache: "no-store" });
@@ -30,6 +34,10 @@
       <div class="tablas">${tabla("De dónde llegan", t.fuentes, NOMBRES)}${tabla("Equipo", t.dispositivos, NOMBRES)}${tabla("Hora de la visita", Object.entries(t.horas || {}).sort(), {})}${tabla("Visitas de personas registradas", [["Registradas", t.visitas_de_registradas], ["Sin registro", Math.max(0, t.visitas - t.visitas_de_registradas)]])}</div>
       <h2>Productos y búsquedas</h2>
       <div class="tablas">${tabla("Más vistos", t.productos_mas_vistos)}${tabla("Más agregados al pedido (unidades)", t.productos_mas_agregados)}${tabla("Lo que más buscan", t.busquedas)}${tabla(`Buscan y no encuentran${t.busquedas_sin_resultado_unicas ? ` (+${t.busquedas_sin_resultado_unicas} búsquedas únicas)` : ""}`, t.busquedas_sin_resultado)}</div>
+      <h2>Lo que piden y no tenemos</h2>
+      <p class="letra-chica">Para decidir qué comprar o traer a pedido. Junta los encargos de la página, lo que pidieron conseguir por WhatsApp desde una búsqueda, las búsquedas sin resultado y los productos que faltan anotados en la app Caja. Puntaje: encargo y falta en la tienda 3, pedido por WhatsApp 2, búsqueda 1.</p>
+      ${demanda(d.demanda || [])}
+      <div class="tablas">${tabla("Tallas grandes y medición", [["Toques en los atajos de tallas grandes", t.toques_tallas_grandes || 0], ["Horas pedidas para tomar la talla del sostén", t.horas_para_medir_sosten || 0]])}${tabla("Encargos enviados por WhatsApp", [["Total", t.encargos_enviados || 0], ["Sin apuro", (t.encargos_cuando || {}).sin_apuro || 0], ["Lo antes posible", (t.encargos_cuando || {}).pronto || 0], ["Para una fecha", (t.encargos_cuando || {}).fecha || 0]])}</div>
       <h2>Ayuda y problemas</h2>
       <div class="tablas">${tabla("Temas del ayudante", t.ayudante.temas)}${tabla("Derivadas a una persona o acción", t.ayudante.derivaciones, { wsp_tienda: "WhatsApp de la tienda", wsp_coordinacion: "WhatsApp de consultas", llamar: "Llamada", copiar: "Copiar pedido" })}${tabla("Preguntas frecuentes abiertas", t.preguntas_frecuentes)}${tabla("Botones de WhatsApp tocados", t.clics_whatsapp)}${tabla("Errores de la página", t.errores_de_la_pagina)}${tabla("Otros", [["Guía de tallas enviada", t.guia_tallas], ["Consultas por mayor", t.consultas_por_mayor], ["Pidieron letra más grande", t.letra_grande || 0], ["Textos con forma de código (bloqueados)", t.textos_con_codigo]])}</div>
       <h2>Por día</h2>

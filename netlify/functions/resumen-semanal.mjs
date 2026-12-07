@@ -3,6 +3,7 @@
 // "resumen" del propio sitio, que Netlify reenvía al correo configurado en Forms > Form notifications.
 import { getStore } from "@netlify/blobs";
 import { resumenPeriodo, combinar, presentar } from "../lib/resumen.mjs";
+import { rankingDemanda, faltasCaja, desdeDias } from "../lib/demanda.mjs";
 import { ahoraChile, sumarDias } from "../lib/comun.mjs";
 
 // Limpieza: lo que promete el aviso de privacidad (resúmenes de uso hasta 24 meses) y registros de seguridad de más de 90 días.
@@ -27,7 +28,9 @@ export default async () => {
   try { await limpiar(); } catch (e) {}
   const sitio = process.env.URL || "https://angiessecret.netlify.app";
   const porDia = await resumenPeriodo(getStore("eventos"), "prod", 7);
-  const t = presentar(combinar(porDia));
+  const total = combinar(porDia);
+  const t = presentar(total);
+  const demanda = rankingDemanda(total, await faltasCaja(getStore("caja"), "prod", desdeDias(ahoraChile().fecha, 7)), 8);
   const lineas = [
     `Semana: ${porDia[0].fecha} al ${porDia[porDia.length - 1].fecha}`,
     `Visitas: ${t.visitas} (personas distintas: ${t.visitantes}; nuevas: ${t.visitantes_nuevos}; visitas de registradas: ${t.visitas_de_registradas})`,
@@ -40,6 +43,8 @@ export default async () => {
     `Más agregados al pedido: ${lista(t.productos_mas_agregados.slice(0, 5))}`,
     `Lo que más buscan: ${lista(t.busquedas.slice(0, 8))}`,
     `Buscan y no encuentran (oportunidad de compra): ${lista(t.busquedas_sin_resultado)}`,
+    `Lo que piden y no tenemos (encargos, pedidos por WhatsApp, búsquedas y faltas anotadas en la Caja; puntaje): ${demanda.length ? demanda.map(x => `${x.prenda}${x.tallas.length ? ` [${x.tallas.join(", ")}]` : ""} (${x.puntaje})`).join(", ") : "sin datos"}`,
+    `Encargos enviados: ${t.encargos_enviados}. Horas pedidas para tomar la talla del sostén: ${t.horas_para_medir_sosten}. Toques en tallas grandes: ${t.toques_tallas_grandes}`,
     `Ayudante: ${t.ayudante.abiertos} conversaciones; temas: ${lista(t.ayudante.temas.slice(0, 6))}; derivadas a una persona: ${Object.values(t.ayudante.derivaciones).reduce((a, b) => a + b, 0)}`,
     `Errores de la página: ${lista(t.errores_de_la_pagina.slice(0, 5))}`,
     `Panel completo: ${sitio}/panel.html`

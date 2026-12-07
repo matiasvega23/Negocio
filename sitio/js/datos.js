@@ -439,7 +439,7 @@ const PREGUNTAS_FRECUENTES = [
   { id: "cambiar-pedido", cat: "pedidos", p: "Me equivoqué en mi pedido, ¿puedo cambiarlo o cancelarlo?", claves: "equivoque cambiar cancelar anular corregir error pedido modificar",
     r: "Sí, antes de pagar. Si todavía no lo envías, cámbialo en \"Tu pedido\". Si ya lo enviaste, escríbenos en la misma conversación de WhatsApp qué quieres cambiar o si lo cancelas.\n\nSi no alcanzaste a enviarlo, en \"Ver mi pedido\" aparece \"Recuperar mi pedido\" durante un día." },
   { id: "no-esta", cat: "pedidos", p: "Busco algo que no está en la página", claves: "no encuentro no esta buscar encargo traer pedido especial",
-    r: "En la tienda hay mucho más de lo que cabe en el catálogo y, si no lo tenemos, lo buscamos para ti. [Cuéntanos qué buscas](wsp:Hola Angie's Secret 👋 Estoy buscando: ) con la talla y el color." },
+    r: "En la tienda hay mucho más de lo que cabe en el catálogo y, si no lo tenemos, lo buscamos para ti. [Encárgalo aquí](#encargo) con la talla y el color: es sin abono ni pago por adelantado. Si lo conseguimos, te avisamos por WhatsApp con el precio y tú decides si lo compras." },
   { id: "whatsapp-no-abre", cat: "pedidos", p: "Toqué \"Enviar pedido\" y no se abrió WhatsApp", claves: "whatsapp no abre no se abre no funciona enviar no puedo enviar",
     r: "- Revisa que tengas WhatsApp instalado. En computador se abre WhatsApp Web.\n- Si el navegador bloqueó la ventana, permítela e inténtalo de nuevo.\n- En \"Ver mi pedido\" puedes tocar \"Copiar mi pedido\" y pegarlo en un chat con el +56 9 9570 9114.\n\nSi sigue sin funcionar, [escríbenos](wspc:Hola 👋 Tengo un problema para enviar mi pedido desde la página.) o [llámanos](tel:+56949376311)." },
 
@@ -460,9 +460,11 @@ const PREGUNTAS_FRECUENTES = [
   { id: "mi-talla", cat: "tallas", p: "¿Cómo sé cuál es mi talla?", claves: "talla tallas medida medidas medirme que talla soy",
     r: "Usa la [guía de tallas](accion:tallas): explica cómo medirte (busto, cintura y cadera) y envías tus medidas por WhatsApp. Te recomendamos la talla según la prenda, porque cada marca y modelo calza distinto." },
   { id: "tallas-grandes", cat: "tallas", p: "¿Tienen tallas grandes?", claves: "tallas grandes xl xxl xxxl talla grande gordita plus",
-    r: "Sí. La mayoría de las prendas van de la S a la XXL, la camisa de polar para hombre llega a XXXL y los pijamas afranelados de mujer, hasta la talla 60. Pregúntanos por la prenda que te interesa." },
+    r: "Sí, aquí sí está tu talla. Tenemos sostenes hasta la talla 52 y copas hasta la F, petos, calzones y colaless hasta 4XL, la camisa de polar para hombre hasta XXXL y pijamas afranelados de mujer hasta la talla 60. [Ver todo en tallas grandes](#tu-talla). Si no ves tu talla, [encárgala](#encargo) sin pagar nada por adelantado." },
   { id: "talla-sosten", cat: "tallas", p: "¿Cómo elijo la talla de mi sostén?", claves: "sosten brasier copa contorno talla sosten bajo busto",
-    r: "Mide tu busto en la parte más prominente y también justo debajo del busto, sin apretar la huincha, y envíanos las dos medidas por WhatsApp. Te decimos qué talla y modelo te queda mejor. En la tienda también te asesoramos, con discreción." },
+    r: "Mide tu busto en la parte más prominente y también justo debajo del busto, sin apretar la huincha, y envíanos las dos medidas por WhatsApp. Te decimos qué talla y modelo te queda mejor. Si prefieres, [te tomamos la talla en la tienda](#medicion), sin costo y con discreción." },
+  { id: "medicion-sosten", cat: "tallas", p: "¿Me pueden tomar la talla del sostén?", claves: "medir medicion tomar talla sosten brasier hora cita probar asesoria tienda",
+    r: "Sí, sin costo, en la tienda y en pocos minutos: te medimos con huincha, sobre ropa delgada, y te mostramos los modelos que mejor te quedan. [Pide tu hora aquí](#medicion) y te la confirmamos por WhatsApp. También puedes pasar sin hora y te atendemos apenas podamos." },
   { id: "cuidado", cat: "tallas", p: "¿Cómo cuido mi lencería?", claves: "lavar lavado cuidar cuidado secar",
     r: "Recomendación general: lava a mano, o en lavadora dentro de una bolsa de malla, con agua fría y jabón suave. Abrocha los sostenes antes de lavarlos y sécalos a la sombra, sin secadora. Revisa siempre la etiqueta de cada prenda." },
 
