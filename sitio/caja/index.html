@@ -75,6 +75,7 @@
   <header class="barra">
     <img src="/caja/monograma.svg" alt="" width="34" height="34" class="barra-logo">
     <div class="barra-titulo"><b id="titulo-seccion">Inicio</b><span id="sub-seccion">Angie's Secret</span></div>
+    <button type="button" class="barra-voz" data-hablame aria-label="Háblame: dime adónde quieres ir"><svg class="ico"><use href="#i-microfono"/></svg></button>
     <div class="barra-estado" id="estado-conexion" aria-live="polite"></div>
   </header>
 
@@ -82,6 +83,7 @@
     <!-- INICIO -->
     <section class="vista" data-vista="inicio">
       <p class="saludo" id="saludo"></p>
+      <button type="button" class="hablame" id="hablame" data-hablame><span class="hablame-ico"><svg class="ico"><use href="#i-microfono"/></svg></span><span><b>Háblame</b><small>Dime adónde quieres ir o con cuánto cerraste</small></span></button>
       <div class="hero">
         <div class="hero-fila">
           <div><span class="hero-et">Vendido hoy</span><b class="hero-monto" id="hoy-monto">$0</b><small class="hero-comp" id="hoy-comparado"></small></div>
@@ -102,6 +104,9 @@
         <button type="button" class="accion" data-ir="notas"><span class="accion-ico a3"><svg class="ico"><use href="#i-nota"/></svg><i class="burbuja burbuja-accion" id="burbuja-notas" hidden></i></span>Notas</button>
         <button type="button" class="accion" data-ir="fiados"><span class="accion-ico a5"><svg class="ico"><use href="#i-fiado"/></svg><i class="burbuja burbuja-accion" id="burbuja-fiados" hidden></i></span>Fiados</button>
         <button type="button" class="accion" data-ir-cierre><span class="accion-ico a4"><svg class="ico"><use href="#i-cierre"/></svg></span>Cierre del día</button>
+        <button type="button" class="accion" data-ir="clientas"><span class="accion-ico a1"><svg class="ico"><use href="#i-clientas"/></svg></span>Clientas</button>
+        <button type="button" class="accion" data-ir="innovacion"><span class="accion-ico a3"><svg class="ico"><use href="#i-idea"/></svg></span>Innovación</button>
+        <button type="button" class="accion" data-ir="orden" data-filtro="resultado" data-solo-duena><span class="accion-ico a2"><svg class="ico"><use href="#i-ganancia"/></svg></span>¿Cuánto gano?</button>
       </div>
 
       <div id="alertas"></div>
@@ -387,6 +392,7 @@
 <div class="aviso-flotante" id="aviso" role="status" hidden></div>
 
 <script src="/js/datos.js"></script>
+<script src="/caja/entender.js"></script>
 <script src="/caja/caja.js"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@
    De las clientas solo guarda el nombre o apodo de quien compra fiado: nunca teléfonos, RUT ni direcciones. */
 (() => {
   "use strict";
-  const VERSION = "Versión 3.8 · diciembre 2026";
+  const VERSION = "Versión 3.9 · diciembre 2026";
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -51,8 +51,8 @@
     return CATALOGO.map(p => {
       let puntos = 0;
       for (const w of palabras) {
-        const raiz = w.length > 4 ? w.slice(0, -1) : w;
-        if (p.busca.includes(w)) puntos += 2; else if (p.busca.includes(raiz)) puntos += 1; else return null;
+        const raiz = w.length > 4 ? w.slice(0, -1) : w, raiz2 = w.length > 5 && w.endsWith("es") ? w.slice(0, -2) : raiz; // "calzones" → "calzon", "sostenes" → "sosten"
+        if (p.busca.includes(w)) puntos += 2; else if (p.busca.includes(raiz) || p.busca.includes(raiz2)) puntos += 1; else return null;
       }
       if (norm(p.n).startsWith(palabras[0])) puntos += 1;
       return { p, puntos };
@@ -350,6 +350,7 @@
     const sinPrecio = productos.filter(p => !precios[p.id]).length;
     if (sinPrecio && productos.length) a.push(`<button type="button" class="alerta info" data-ir="precios">${ico("precio")}<span><b>${sinPrecio} prendas del catálogo sin precio</b>Con precio, la venta se anota más rápido y se calcula el margen.</span>${fl}</button>`);
     if (!leerLocal("angie-caja-guia-vista", false)) a.unshift(`<button type="button" class="alerta info" data-accion="guia">${ico("nota")}<span><b>¿Primera vez? Guía rápida de 1 minuto</b>Cómo anotar una venta, la mercadería, los fiados y el cierre del día.</span>${fl}</button>`);
+    if (!leerLocal("angie-caja-nuevo-39", false)) a.unshift(`<button type="button" class="alerta oro" data-accion="novedades">${ico("idea")}<span><b>Lo nuevo: Innovación, Clientas y el botón Háblame</b>Toca para ver dónde está cada cosa. Toma un minuto.</span>${fl}</button>`);
     const hayDatos = (r && r.prendas) || fiados.length || notas.length || +($("#hoy-monto").dataset.valor || 0) > 0 || Object.keys(precios).length > 0;
     const diasRespaldo = ajustes.ultimo_respaldo ? Math.round((Date.parse(hoyF) - Date.parse(ajustes.ultimo_respaldo)) / 864e5) : null;
     if (esDuena() && hayDatos && (diasRespaldo === null || diasRespaldo >= 7)) a.push(`<button type="button" class="alerta info" data-accion="respaldo">${ico("descargar")}<span><b>Descarga el respaldo de la semana</b>${diasRespaldo === null ? "Todavía no hay una copia en el computador." : `La última copia es de hace ${diasRespaldo} días.`} Toca para guardarla.</span>${fl}</button>`);
@@ -372,7 +373,22 @@
     if (b.dataset.accion === "respaldo") hojaRespaldo();
     if (b.dataset.accion === "calendario") hojaCalendario();
     if (b.dataset.accion === "cierre") hojaCierreDia();
+    if (b.dataset.accion === "novedades") hojaNovedades();
   });
+  // Lo nuevo de la versión 3.9, explicado con calma (se muestra hasta que la dueña lo lee).
+  function hojaNovedades() {
+    guardarLocal("angie-caja-nuevo-39", true);
+    abrirHoja("Lo nuevo en tu app", `
+      <p class="intro-suave">Tu app tiene partes nuevas. Puedes llegar a todas tocando el botón grande <b>Háblame</b> y diciendo adónde quieres ir.</p>
+      <button type="button" class="menu-fila" data-ir="innovacion"><span class="accion-ico a3"><svg class="ico"><use href="#i-idea"/></svg></span><span>Innovación<small>Las 5 ideas para vender más. Cada una se puede escuchar.</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+      <button type="button" class="menu-fila" data-ir="clientas"><span class="accion-ico a1"><svg class="ico"><use href="#i-clientas"/></svg></span><span>Clientas<small>Tallas, gustos y encargos de tus clientas, sin teléfonos.</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+      ${esDuena() ? `<button type="button" class="menu-fila" data-ir="orden" data-filtro="resultado"><span class="accion-ico a4"><svg class="ico"><use href="#i-ganancia"/></svg></span><span>Ordenar la tienda<small>Proveedores, compras, gastos y ¿cuánto gano?</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>` : ""}
+      <div class="explica"><p><b>Háblale como le hablas a una persona.</b> Por ejemplo:</p>
+        <ul><li>«Cerré con diez lucas» o «hoy hice 45 mil, 30 en efectivo y 15 con tarjeta».</li><li>«¿Quién me debe?»</li><li>«Llegó ropa».</li><li>«Muéstrame las ideas».</li><li>«¿Cuánto gano?»</li></ul>
+        <p>Si no entiende bien, te muestra botones para que elijas. Nada se guarda sin que tú toques «Guardar».</p></div>`, c => {
+      c.onclick = e => { const b = e.target.closest("[data-ir]"); if (!b) return; e.stopPropagation(); cerrarHoja(); setTimeout(() => ir(b.dataset.ir, { filtro: b.dataset.filtro }), 260); };
+    });
+  }
 
   function tarjetaVenta(v, pendiente, i = 0) {
     const bruto = v.items.reduce((s, it) => s + it.cantidad * it.precio, 0);
@@ -1468,7 +1484,7 @@
     el.textContent = `Cierre de hoy (${String(ci.hora || "").slice(0, 5)}): ${pesos(ci.total)}${partes ? " — " + partes : ""}${ci.ventas_n ? ` · ${ci.ventas_n} venta${ci.ventas_n > 1 ? "s" : ""}` : ""}.`;
     bt.lastChild.textContent = " Corregir el cierre"; $("#menu-cierre").textContent = `Hoy: ${pesos(ci.total)} ✓`;
   }
-  async function hojaCierreDia(fecha) {
+  async function hojaCierreDia(fecha, pre) {
     const hoyF = hoyChile().fecha;
     fecha = fecha || hoyF;
     abrirHoja("Cierre del día", `<div class="esqueleto"></div>`);
@@ -1511,17 +1527,35 @@
         av.textContent = av.hidden ? "" : `Es menos de lo que se anotó prenda por prenda (${pesos(anotado)}). Revisa que esté bien.`;
       };
       revisar();
+      // Lo dictado (botón Háblame o micrófono): se llena el formulario y la dueña solo revisa y guarda.
+      const llenar = (d, texto) => {
+        const pm = d.por_medio || {}, hayPm = Object.keys(pm).length;
+        c.querySelectorAll("[data-medio-cierre]").forEach(i => { i.value = hayPm && pm[i.dataset.medioCierre] ? pm[i.dataset.medioCierre] : ""; });
+        if (hayPm) c.querySelector("#ci-detalle").open = true;
+        const tot = c.querySelector("#ci-total"); tot.readOnly = false; tot.value = d.total != null ? d.total : "";
+        if (d.ventas != null) c.querySelector("#ci-ventas").value = d.ventas;
+        hojaSucia = true; revisar();
+        const partes = [`Entendí ${pesos(d.total)}`];
+        if (hayPm) partes.push(Object.entries(pm).map(([m, x]) => `${NOMBRES[m].toLowerCase()} ${pesos(x)}`).join(", "));
+        if (d.ventas != null) partes.push(`${d.ventas} venta${d.ventas === 1 ? "" : "s"}`);
+        let extra = "";
+        if ((d.supuestos || []).includes("lucas")) extra += " Lo tomé en lucas (miles de pesos).";
+        if ((d.supuestos || []).some(x => x.startsWith("resto en"))) extra += " Lo que no dijiste quedó en efectivo.";
+        aviso(`${partes.join(" · ")}.${extra} Si está bien, toca «Guardar el cierre».`, 7000);
+        hablar(`Entendí ${palabrasPesos(d.total)}. Si está bien, toca guardar.`);
+        if (texto) c.querySelector("#ci-total").setAttribute("data-escuchado", texto);
+      };
+      if (pre && pre.total != null) setTimeout(() => llenar(pre), 60);
       c.oninput = () => revisar();
       c.onchange = ev => { if (ev.target.id === "ci-fecha" && ev.target.value && ev.target.value !== fecha) hojaCierreDia(ev.target.value); };
       setTimeout(() => { const tot = c.querySelector("#ci-total"); if (!g && tot && !tot.readOnly) tot.focus(); }, 250);
       c.onclick = async ev => {
         const bv = ev.target.closest("#ci-voz");
         if (bv) {
-          escuchar(bv, texto => {
-            const p = entenderVenta(texto).precio;
-            if (p == null) { aviso(`Escuché: "${texto}". No entendí un monto; escríbelo.`, 5000); return; }
-            if (Object.keys(medios()).length) { aviso("Borra el detalle por medio de pago para dictar el total."); return; }
-            c.querySelector("#ci-total").value = p; hojaSucia = true; revisar(); aviso(`Entendí: ${pesos(p)}.`);
+          escuchar(bv, (texto, alts) => {
+            const m = Entender.mejorAlternativa(alts, a => { const d = Entender.cierre(a); return d.total == null ? null : Object.assign(d, { puntaje: Object.keys(d.por_medio).length + (d.supuestos.length ? 0 : 1) }); });
+            if (!m) { aviso(`Escuché: "${texto}", pero no oí ningún número. Vuelve a tocar el micrófono y di, por ejemplo: «diez mil» o «diez lucas».`, 7000); return; }
+            llenar(m.r, m.a);
           });
           return;
         }
@@ -1645,9 +1679,13 @@
     if (escucha) { detenerVoz(); return; }
     if (!leerLocal("angie-caja-voz-aviso", false)) { guardarLocal("angie-caja-voz-aviso", true); aviso("Habla después de la vibración. El texto lo hace el servicio de voz del celular: no dictes datos personales.", 5000); }
     const r = new Reconocimiento();
-    r.lang = "es-CL"; r.interimResults = false; r.maxAlternatives = 1; r.continuous = false;
+    r.lang = "es-CL"; r.interimResults = false; r.maxAlternatives = 5; r.continuous = false;
     escucha = r; boton.classList.add("escuchando"); vibrar(15);
-    r.onresult = e => { const t = (e.results[0] && e.results[0][0] && e.results[0][0].transcript || "").trim(); if (t) alTexto(t); };
+    r.onresult = e => {
+      const res = e.results[0] || [], alts = [];
+      for (let k = 0; k < res.length; k++) { const x = (res[k] && res[k].transcript || "").trim(); if (x && !alts.includes(x)) alts.push(x); }
+      if (alts.length) alTexto(alts[0], alts);
+    };
     r.onerror = e => {
       const m = { "not-allowed": "No hay permiso para el micrófono. Actívalo en los ajustes del navegador para esta página.", "service-not-allowed": "No hay permiso para el micrófono.", "no-speech": "No escuché nada. Toca el micrófono y habla cerca del celular.", "network": "Para dictar se necesita internet.", "audio-capture": "No se encontró el micrófono." }[e.error];
       if (e.error !== "aborted") aviso(m || "No se pudo escuchar. Intenta de nuevo.", 4500);
@@ -1659,7 +1697,7 @@
   const NUMEROS = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12 };
   const TALLAS_VOZ = [["triple equis ele", "XXXL"], ["doble equis ele", "XXL"], ["dos equis ele", "XXL"], ["equis equis ele", "XXL"], ["equis ele", "XL"], ["equis ese", "XS"], ["xxxl", "XXXL"], ["xxl", "XXL"], ["xl", "XL"], ["xs", "XS"], ["ese", "S"], ["eme", "M"], ["ele", "L"], ["s", "S"], ["m", "M"], ["l", "L"], ["unica", "Única"]];
   const MEDIOS_VOZ = [["tarjeta de debito", "debito"], ["tarjeta de credito", "credito"], ["debito", "debito"], ["credito", "credito"], ["efectivo", "efectivo"], ["transferencia", "transferencia"], ["fiado", "fiado"]];
-  const RELLENO = new Set(["de", "del", "la", "el", "los", "las", "un", "una", "unos", "unas", "por", "favor", "se", "vendio", "vendi", "vendieron", "venta", "pago", "pagado", "pagaron", "pagó", "con", "en", "al", "y", "a", "pesos", "lucas", "cada", "uno", "talla"]);
+  const RELLENO = new Set(["de", "del", "la", "el", "los", "las", "un", "una", "unos", "unas", "por", "favor", "se", "vendio", "vendi", "vendieron", "venta", "pago", "pagado", "pagaron", "pagó", "con", "en", "al", "y", "a", "pesos", "lucas", "luca", "mil", "palos", "cada", "uno", "talla", "quiero", "vender", "anotar", "anota", "nueva", "otra", "llevo", "llevaron", "cobrar", "cobra"]);
   function entenderVenta(texto) {
     const r = { cantidad: 1, talla: "", medio: null, precio: null, q: "" };
     let crudo = texto.toLowerCase().replace(/\$/g, "");
@@ -1677,8 +1715,14 @@
       else for (const [frase, t] of TALLAS_VOZ) if ((tras + " ").startsWith(frase + " ")) { r.talla = t; s = s.slice(0, ti) + " " + tras.slice(frase.length); break; }
     }
     const pal = s.trim().split(" ").filter(Boolean);
+    while (pal.length > 1 && RELLENO.has(pal[0]) && !NUMEROS[pal[0]]) pal.shift(); // "vender dos calzones" → "dos calzones"
     if (pal.length && (NUMEROS[pal[0]] || /^\d{1,2}$/.test(pal[0]))) { r.cantidad = Math.min(50, NUMEROS[pal[0]] || +pal[0]); pal.shift(); }
-    r.q = pal.filter(w => !RELLENO.has(w)).join(" ");
+    // Precio dicho en palabras o con chilenismos: "a quince lucas", "diez mil quinientos", "una luca y media".
+    if (r.precio == null && window.Entender) {
+      const m = Entender.monto(texto.replace(/\btalla\s+\S+/gi, " ")), lista = Entender.numeros(texto);
+      if (m && m.valor >= 100 && lista.some(x => x.conMultiplicador || x.valor >= 100)) r.precio = m.valor;
+    }
+    r.q = pal.filter(w => !RELLENO.has(w) && !(window.Entender && Entender.numeros(w).length && w !== "una" && w !== "un")).join(" ");
     return r;
   }
   function ventaPorVoz(texto) {
@@ -1696,6 +1740,105 @@
     aviso(`Entendí: ${l.cantidad} × ${p.n}${l.talla ? " talla " + l.talla : r.talla ? ` (talla ${r.talla} no está en la lista: elígela)` : ""}${r.medio ? " · " + NOMBRES[r.medio].toLowerCase() : ""}. Revisa y toca Cobrar.`, 6500);
   }
   if (Reconocimiento) { $("#voz-venta").hidden = false; $("#voz-venta").addEventListener("click", () => escuchar($("#voz-venta"), ventaPorVoz)); }
+
+  // ================= HÁBLAME: IR A CUALQUIER PARTE CON LA VOZ (versión 3.9) =================
+  // La dueña toca "Háblame" y dice lo que quiere ("¿quién me debe?", "cerré con 10 mil", "llegó ropa", "las ideas").
+  // La app entiende con Entender.intencion (entender.js), la lleva sola y le contesta en voz alta.
+  // Si no está segura, nunca dice solo "no entendí": muestra sus mejores suposiciones como botones grandes.
+  function hablar(texto) {
+    if (!("speechSynthesis" in window) || leerLocal("angie-caja-sin-voz", false)) return;
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(texto); u.lang = "es-CL"; u.rate = 0.95;
+      const voz = speechSynthesis.getVoices().find(v => /^es(-|_)CL/i.test(v.lang)) || speechSynthesis.getVoices().find(v => /^es/i.test(v.lang));
+      if (voz) u.voice = voz;
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  // "10.000" se lee mejor como "10 mil pesos".
+  function palabrasPesos(n) {
+    if (n == null) return "";
+    if (n >= 1e6 && n % 1e5 === 0) return `${(n / 1e6).toLocaleString("es-CL")} ${n === 1e6 ? "millón" : "millones"} de pesos`;
+    if (n >= 1000) { const m = Math.floor(n / 1000), r = n % 1000; return `${m} mil${r ? " " + r : ""} pesos`; }
+    return `${n} pesos`;
+  }
+  const PALABRAS_DE_IR = /\b(quiero|vender|venta|vendo|anotar|anota|nueva|una|un|voy|a|hacer|llevame|lleva|ir|abre|abrir|ver|cobrar|por|favor|la|el|de|me)\b/g;
+  function irA(destino, r = {}) {
+    const d = Entender.DESTINOS.find(x => x.id === destino);
+    const nombreDicho = d ? d.nombre.replace(/[¿?]/g, "") : "";
+    if (!d) return;
+    if (d.soloDuena && !esDuena()) { aviso("Esa parte es solo para la dueña.", 4000); hablar("Esa parte es solo para la dueña."); return; }
+    const t = Entender.normalizar(r.texto || "");
+    let dicho = `Te llevo a ${nombreDicho}.`;
+    // Las partes que se abren como hoja reemplazan la hoja abierta; para cambiar de pantalla, primero se cierra.
+    const abreHoja = ["cierre", "entrada", "calendario", "cuadre", "meta", "ayuda", "respaldo"].includes(destino);
+    // Primero se cierra la hoja (y su paso en el historial del botón atrás) y después se cambia de pantalla.
+    if (!abreHoja && !$("#hoja").hidden) { cerrarHoja(); setTimeout(() => irA(destino, r), 260); return; }
+    switch (destino) {
+      case "cierre": {
+        const c = r.cierre && r.cierre.total != null ? r.cierre : null;
+        hojaCierreDia(undefined, c);
+        dicho = c ? "" : "Abro el cierre del día. Dime o escribe con cuánto cerraste.";
+        break;
+      }
+      case "vender": {
+        ir("vender");
+        const resto = t.replace(PALABRAS_DE_IR, " ").replace(/\s+/g, " ").trim();
+        if (resto.length >= 3) setTimeout(() => ventaPorVoz(r.texto), 200);
+        break;
+      }
+      case "entrada": hojaEntrada(); dicho = "Anota lo que llegó."; break;
+      case "inventario": ir("inventario", { filtro: /repon|falta|queda poco/.test(t) ? "reponer" : undefined }); break;
+      case "resumen": ir("resumen"); break;
+      case "inicio": ir("inicio"); break;
+      case "notas": ir("notas", { filtro: /compra|falta/.test(t) ? "compras" : /record|acordar|olvid/.test(t) ? "recordar" : undefined }); break;
+      case "fiados": ir("fiados", { filtro: "deben" }); break;
+      case "clientas": ir("clientas", { filtro: /encarg|llego/.test(t) ? "encargos" : undefined }); break;
+      case "ganancia": ir("orden", { filtro: "resultado" }); break;
+      case "gastos": ir("orden", { filtro: "gastos" }); break;
+      case "compras": ir("orden", { filtro: "compras" }); break;
+      case "proveedores": ir("orden", { filtro: "proveedores" }); break;
+      case "innovacion": ir("innovacion"); dicho = "Te llevo a Innovación, donde están tus ideas. Toca Escuchar en cada una."; break;
+      case "precios": ir("precios"); break;
+      case "calendario": hojaCalendario(); break;
+      case "cuadre": hojaCuadre(); break;
+      case "meta": esDuena() ? hojaMeta() : aviso("La meta la cambia la dueña."); break;
+      case "codigo": ir("vender"); setTimeout(() => { const b = $("#escanear-venta"); if (b && !b.hidden) b.click(); }, 250); break;
+      case "ayuda": hojaGuia(); break;
+      case "respaldo": esDuena() ? hojaRespaldo() : aviso("El respaldo lo descarga la dueña."); break;
+    }
+    if (dicho) { aviso(dicho, 3500); hablar(dicho); }
+  }
+  function queQuisoDecir(r) {
+    $("#aviso").hidden = true;
+    const opciones = Entender.DESTINOS.filter(d => !d.soloDuena || esDuena());
+    const sugeridas = r.ranking.filter(x => !x.soloDuena || esDuena()).slice(0, 3);
+    abrirHoja("¿Qué quieres hacer?", `
+      ${r.texto ? `<p class="ayuda">Escuché: «<b>${esc(r.texto)}</b>».</p>` : ""}
+      ${sugeridas.length ? `<p class="intro-suave">Creo que quieres:</p><div class="voz-sugeridas">${sugeridas.map(x => `<button type="button" class="boton boton-principal ancho" data-voz-destino="${x.id}">${esc(x.nombre)}</button>`).join("")}</div>` : `<p class="intro-suave">Toca adónde quieres ir:</p>`}
+      <button type="button" class="boton boton-suave ancho" id="voz-otra-vez"><svg class="ico"><use href="#i-microfono"/></svg> Volver a hablar</button>
+      <h3 class="menu-titulo">Todas las partes de la app</h3>
+      <div class="voz-todas">${opciones.map(d => `<button type="button" class="voz-opcion" data-voz-destino="${d.id}">${esc(d.nombre)}</button>`).join("")}</div>`, c => {
+      c.onclick = e => {
+        const b = e.target.closest("[data-voz-destino]");
+        if (b) { irA(b.dataset.vozDestino, { texto: r.texto, cierre: r.cierre }); return; }
+        if (e.target.closest("#voz-otra-vez")) { cerrarHoja(); setTimeout(() => asistente($("#hablame")), 250); }
+      };
+    });
+    hablar(sugeridas.length ? `¿Quieres ir a ${sugeridas[0].nombre.replace(/[¿?]/g, "")}? Toca la opción.` : "No alcancé a entender. Toca adónde quieres ir.");
+  }
+  function asistente(boton) {
+    if (!Reconocimiento) { queQuisoDecir({ texto: "", ranking: [], cierre: null }); aviso("Este celular no permite hablarle a la app desde este navegador. Prueba con Chrome.", 5000); return; }
+    try { speechSynthesis.cancel(); } catch (e) {}
+    aviso("Te escucho… di adónde quieres ir o con cuánto cerraste.", 3000);
+    escuchar(boton, (texto, alts) => {
+      const m = Entender.mejorAlternativa(alts, a => { const r = Entender.intencion(a); return Object.assign(r, { puntaje: (r.ranking[0] ? r.ranking[0].puntos : 0) + (r.segura ? 1 : 0) }); });
+      const r = m ? m.r : Entender.intencion(texto);
+      if (r.destino && r.segura) irA(r.destino, r); else queQuisoDecir(r);
+    });
+  }
+  $$("[data-hablame]").forEach(b => b.addEventListener("click", () => asistente(b)));
+  if (!Reconocimiento) $$("[data-hablame] small").forEach(x => { x.textContent = "Toca para elegir adónde ir"; });
 
   // ================= CÓDIGOS DE BARRAS =================
   // Lee el código de la etiqueta con la cámara (BarcodeDetector: Chrome en Android). Si el celular no lo permite, se escribe.
@@ -2035,7 +2178,8 @@
 
   // ================= ORDENAR LA TIENDA (ERP, versión 3.8; solo la dueña) =================
   // Proveedores, compras (con lo que falta pagar), gastos del mes y "¿Cuánto gano?": ventas − costo de lo vendido − gastos.
-  const CATEGORIAS = { arriendo: "Arriendo", luz: "Luz", agua: "Agua", gas: "Gas", internet_telefono: "Internet y teléfono", contador: "Contador", patente_permisos: "Patente y permisos", transporte: "Transporte", bolsas_envoltorio: "Bolsas y envoltorio", sueldos_ayuda: "Ayuda o sueldos", comisiones_banco: "Comisiones del banco o la máquina", publicidad: "Publicidad", otros: "Otros" };
+  // Tipos de gasto. Ojo: no llamarlo CATEGORIAS, que es el nombre de las categorías del catálogo en datos.js.
+  const CATEGORIAS_GASTO = { arriendo: "Arriendo", luz: "Luz", agua: "Agua", gas: "Gas", internet_telefono: "Internet y teléfono", contador: "Contador", patente_permisos: "Patente y permisos", transporte: "Transporte", bolsas_envoltorio: "Bolsas y envoltorio", sueldos_ayuda: "Ayuda o sueldos", comisiones_banco: "Comisiones del banco o la máquina", publicidad: "Publicidad", otros: "Otros" };
   const MEDIOS_COMPRA = { efectivo: "Efectivo", transferencia: "Transferencia", debito: "Débito", credito: "Crédito", cheque: "Cheque", otro: "Otro" };
   const filtroOrden = chips("#filtro-orden", () => cargarOrden());
   let ordenDatos = { proveedores: [], compras: [], gastos: [] }, mesOrden = null;
@@ -2087,7 +2231,7 @@
         <p class="ayuda">${r.margen ? (r.margen.fuente === "dueña" ? `Usas <b>${r.margen.pct}%</b>, el que anotaste.` : `<b>${r.margen.pct}%</b>, calculado con ${r.margen.prendas} prendas del inventario que tienen costo y precio.`) : "Todavía no se sabe."} El margen es la parte del precio que te queda: si vendes algo en $10.000 y te costó $6.000, tu margen es 40%.</p>
         <button type="button" class="boton boton-suave" id="fijar-margen">${sinMargen ? "Anotar mi margen" : "Cambiar el margen"}</button>
       </div>
-      ${Object.keys(r.gastos_por_categoria).length ? barras("Gastos por tipo", Object.entries(r.gastos_por_categoria).sort((a, b) => b[1] - a[1]).map(([k, v]) => [CATEGORIAS[k] || k, v, pesos(v)]), "azul") : ""}
+      ${Object.keys(r.gastos_por_categoria).length ? barras("Gastos por tipo", Object.entries(r.gastos_por_categoria).sort((a, b) => b[1] - a[1]).map(([k, v]) => [CATEGORIAS_GASTO[k] || k, v, pesos(v)]), "azul") : ""}
       <p class="pie">Lo que compras a proveedores no es gasto del mes: es mercadería que se convierte en costo cuando se vende. Por eso la ganancia usa el margen, no las compras.</p>`;
   }
   $("#contenido-orden").addEventListener("click", async e => {
@@ -2166,7 +2310,7 @@
     const anterior = ordenDatos.gastos.some(g => g.fijo && g.fecha.startsWith(mesMas(mes, -1)));
     $("#contenido-orden").innerHTML = selectorMes() + `<div class="cifras cifras-2">${cifra(pesos(total), "gastos del mes", "destacada")}${cifra(pesos(fijos), "fijos (todos los meses)", "", 1)}</div>` +
       (anterior ? `<button type="button" class="boton boton-suave ancho" id="copiar-fijos">Copiar los gastos fijos del mes pasado</button>` : "") +
-      (l.map(g => `<button type="button" class="cuenta" data-gasto="${esc(g.id)}"><div class="cuenta-info"><b>${esc(CATEGORIAS[g.categoria] || g.categoria)}</b><div class="meta"><span class="etq">${esc(fechaCorta(g.fecha))}</span>${g.fijo ? `<span class="etq azul">fijo</span>` : ""}${g.detalle ? `<span class="etq">${esc(g.detalle.slice(0, 30))}</span>` : ""}</div></div><div class="cuenta-saldo"><b>${pesos(g.monto)}</b></div></button>`).join("")
+      (l.map(g => `<button type="button" class="cuenta" data-gasto="${esc(g.id)}"><div class="cuenta-info"><b>${esc(CATEGORIAS_GASTO[g.categoria] || g.categoria)}</b><div class="meta"><span class="etq">${esc(fechaCorta(g.fecha))}</span>${g.fijo ? `<span class="etq azul">fijo</span>` : ""}${g.detalle ? `<span class="etq">${esc(g.detalle.slice(0, 30))}</span>` : ""}</div></div><div class="cuenta-saldo"><b>${pesos(g.monto)}</b></div></button>`).join("")
         || `<div class="vacio"><p>Anota aquí el arriendo, la luz, las bolsas y lo que pagues para la tienda. Con eso la app calcula si la tienda gana plata.</p><button type="button" class="boton boton-principal" data-primero>Anotar un gasto</button></div>`) +
       `<p class="pie">Gasto fijo es el que se repite todos los meses aunque no vendas nada (arriendo, luz, internet). Sirve para saber cuánto necesitas vender para cubrirlos.</p>`;
   }
@@ -2174,7 +2318,7 @@
     const nuevo = !g; g = g || { id: nuevaId().slice(0, 16), fecha: hoyChile().fecha.slice(0, 7) === mesOrden ? hoyChile().fecha : `${mesOrden}-01`, categoria: "", detalle: "", monto: "", fijo: false };
     abrirHoja(nuevo ? "Anotar un gasto" : "Gasto", `
       <span class="etiqueta">¿De qué es?</span>
-      <div class="chips envuelve" id="ga-cat">${Object.entries(CATEGORIAS).map(([k, v]) => `<button type="button" data-valor="${k}" aria-pressed="${k === g.categoria}">${v}</button>`).join("")}</div>
+      <div class="chips envuelve" id="ga-cat">${Object.entries(CATEGORIAS_GASTO).map(([k, v]) => `<button type="button" data-valor="${k}" aria-pressed="${k === g.categoria}">${v}</button>`).join("")}</div>
       <div class="dos"><div class="campo"><label for="ga-monto">Monto</label><input id="ga-monto" type="number" inputmode="numeric" min="1" value="${g.monto}" placeholder="$"></div><div class="campo"><label for="ga-fecha">Fecha</label><input id="ga-fecha" type="date" value="${g.fecha}"></div></div>
       <div class="campo"><label for="ga-detalle">Detalle (opcional)</label><input id="ga-detalle" type="text" maxlength="120" value="${esc(g.detalle)}" placeholder="Ej: boleta de noviembre"></div>
       <label class="interruptor"><input type="checkbox" id="ga-fijo" ${g.fijo ? "checked" : ""}> Se paga todos los meses (gasto fijo)</label>

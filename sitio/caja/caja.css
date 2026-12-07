@@ -138,7 +138,7 @@ details[open] > summary::after { transform: rotate(90deg); }
 .hero-grafico rect.hoy { fill: var(--frambuesa-clara); }
 @keyframes crecer { from { transform: scaleY(0); } }
 
-.acciones { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 14px; }
+.acciones { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
 .accion { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 2px; font-size: .6875rem !important; border: 0; border-radius: var(--radio); background: var(--blanco); box-shadow: var(--sombra); font: 700 .75rem/1.15 var(--f-txt); color: var(--noche); cursor: pointer; text-align: center; }
 .accion-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; }
 .a1 { background: var(--rubor); color: var(--frambuesa); } .a2 { background: #E6E9F7; color: var(--noche); } .a3 { background: var(--oro-fondo); color: #8A5A00; } .a4 { background: var(--ok-fondo); color: var(--ok); } .a5 { background: var(--mal-fondo); color: var(--mal); }
@@ -524,3 +524,19 @@ textarea:focus { border-color: var(--frambuesa-clara); box-shadow: 0 0 0 3px var
 .idea-estados button[aria-pressed="true"] { background: var(--frambuesa); border-color: var(--frambuesa); color: #fff; animation: pop .25s var(--rapido); }
 .idea-estados button[data-estado="hecha"][aria-pressed="true"] { background: var(--ok); border-color: var(--ok); }
 .idea-estados button[data-estado="ahora_no"][aria-pressed="true"] { background: var(--suave); border-color: var(--suave); }
+
+/* ===== Versión 3.9: Háblame (ir a cualquier parte con la voz) ===== */
+.hablame { display: flex; align-items: center; gap: 14px; width: 100%; margin: 0 0 12px; padding: 14px 16px; border: 0; border-radius: var(--radio); background: linear-gradient(135deg, var(--frambuesa), var(--frambuesa-osc)); color: #fff; text-align: left; cursor: pointer; box-shadow: 0 6px 18px rgba(212,42,99,.35); font: 400 .875rem/1.3 var(--f-txt); }
+.hablame b { display: block; font: 700 1.35rem/1.1 var(--f-tit); letter-spacing: .01em; }
+.hablame small { display: block; font-size: .875rem; opacity: .95; margin-top: 2px; }
+.hablame-ico { flex: none; width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.2); }
+.hablame-ico .ico { width: 30px; height: 30px; }
+.hablame.escuchando .hablame-ico { background: #fff; color: var(--frambuesa); }
+.hablame.escuchando { background: linear-gradient(135deg, var(--frambuesa), var(--frambuesa-osc)) !important; }
+.barra-voz { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgba(255,255,255,.14); color: #fff; cursor: pointer; margin-left: auto; }
+.barra-voz .ico { width: 22px; height: 22px; }
+.voz-sugeridas { display: grid; gap: 8px; margin: 6px 0 12px; }
+.voz-sugeridas .boton { min-height: 54px; font-size: 1.05rem; }
+.voz-todas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.voz-opcion { min-height: 52px; padding: 8px 10px; border: 1px solid var(--linea, #E4E1EA); border-radius: 12px; background: var(--blanco); font: 700 .9375rem/1.2 var(--f-txt); color: var(--noche); cursor: pointer; text-align: left; }
+.accion { min-height: 84px; }
