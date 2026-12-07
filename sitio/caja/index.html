@@ -99,16 +99,11 @@
       </div>
 
       <div class="acciones">
-        <button type="button" class="accion" data-ir="vender"><span class="accion-ico a1"><svg class="ico"><use href="#i-caja"/></svg></span>Nueva venta</button>
         <button type="button" class="accion" data-escanear><span class="accion-ico a2"><svg class="ico"><use href="#i-codigo"/></svg></span>Escanear y vender</button>
-        <button type="button" class="accion" data-abrir="entrada"><span class="accion-ico a2"><svg class="ico"><use href="#i-inventario"/></svg></span>Llegó mercadería</button>
-        <button type="button" class="accion" data-ir="notas"><span class="accion-ico a3"><svg class="ico"><use href="#i-nota"/></svg><i class="burbuja burbuja-accion" id="burbuja-notas" hidden></i></span>Notas</button>
-        <button type="button" class="accion" data-ir="fiados"><span class="accion-ico a5"><svg class="ico"><use href="#i-fiado"/></svg><i class="burbuja burbuja-accion" id="burbuja-fiados" hidden></i></span>Fiados</button>
         <button type="button" class="accion" data-ir-cierre><span class="accion-ico a4"><svg class="ico"><use href="#i-cierre"/></svg></span>Cierre del día</button>
-        <button type="button" class="accion" data-ir="clientas"><span class="accion-ico a1"><svg class="ico"><use href="#i-clientas"/></svg></span>Clientas</button>
-        <button type="button" class="accion" data-ir="innovacion"><span class="accion-ico a3"><svg class="ico"><use href="#i-idea"/></svg></span>Innovación</button>
-        <button type="button" class="accion" data-ir="orden" data-filtro="resultado" data-solo-duena><span class="accion-ico a2"><svg class="ico"><use href="#i-ganancia"/></svg></span>¿Cuánto gano?</button>
+        <button type="button" class="accion" data-ir="fiados"><span class="accion-ico a5"><svg class="ico"><use href="#i-fiado"/></svg><i class="burbuja burbuja-accion" id="burbuja-fiados" hidden></i></span>Fiados</button>
       </div>
+      <p class="acciones-pie">Notas, Clientas, Llegó mercadería, ¿Cuánto gano? y lo demás están en <b>Más</b>.</p>
 
       <div id="alertas"></div>
 
@@ -239,6 +234,7 @@
         <button type="button" class="menu-fila" id="ver-cierre"><span class="accion-ico a4"><svg class="ico"><use href="#i-precio"/></svg></span><span>Cierre del día<small id="menu-cierre">Con cuánto cerraste, en un solo número</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" data-abrir="cuadre"><span class="accion-ico a4"><svg class="ico"><use href="#i-cierre"/></svg></span><span>Cuadre de caja<small id="menu-cuadre">Efectivo y débito frente a lo anotado</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" data-ir="fiados"><span class="accion-ico a5"><svg class="ico"><use href="#i-fiado"/></svg></span><span>Fiados<small id="menu-fiados">Quién debe y cuánto</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
+        <button type="button" class="menu-fila" data-abrir="entrada"><span class="accion-ico a2"><svg class="ico"><use href="#i-inventario"/></svg></span><span>Llegó mercadería<small>Anota lo que llegó y lo que te costó</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <button type="button" class="menu-fila" data-ir="notas"><span class="accion-ico a3"><svg class="ico"><use href="#i-nota"/></svg></span><span>Notas y lista de compras<small id="menu-notas">Recordatorios, ideas de compra y lo que falta</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
         <h3 class="menu-titulo">Clientas</h3>
         <button type="button" class="menu-fila" data-ir="clientas"><span class="accion-ico a1"><svg class="ico"><use href="#i-clientas"/></svg></span><span>Clientas y encargos<small id="menu-clientas">Tallas, gustos y lo que pidieron</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
@@ -373,7 +369,7 @@
     <button type="button" data-tab="vender"><svg class="ico"><use href="#i-vender"/></svg><span>Vender</span><i class="burbuja" id="burbuja-venta" hidden></i></button>
     <button type="button" data-tab="inventario"><svg class="ico"><use href="#i-inventario"/></svg><span>Inventario</span><i class="burbuja" id="burbuja-inv" hidden></i></button>
     <button type="button" data-tab="resumen"><svg class="ico"><use href="#i-resumen"/></svg><span>Resumen</span></button>
-    <button type="button" data-tab="mas"><svg class="ico"><use href="#i-mas"/></svg><span>Más</span></button>
+    <button type="button" data-tab="mas"><svg class="ico"><use href="#i-mas"/></svg><span>Más</span><i class="burbuja" id="burbuja-notas" hidden></i></button>
   </nav>
 </div>
 

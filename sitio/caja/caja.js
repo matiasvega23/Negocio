@@ -4,7 +4,7 @@
    De las clientas solo guarda el nombre o apodo de quien compra fiado: nunca teléfonos, RUT ni direcciones. */
 (() => {
   "use strict";
-  const VERSION = "Versión 3.10 · diciembre 2026";
+  const VERSION = "Versión 3.11 · diciembre 2026";
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -350,7 +350,7 @@
     const sinPrecio = productos.filter(p => !precios[p.id]).length;
     if (sinPrecio && productos.length) a.push(`<button type="button" class="alerta info" data-ir="precios">${ico("precio")}<span><b>${sinPrecio} prendas del catálogo sin precio</b>Con precio, la venta se anota más rápido y se calcula el margen.</span>${fl}</button>`);
     if (!leerLocal("angie-caja-guia-vista", false)) a.unshift(`<button type="button" class="alerta info" data-accion="guia">${ico("nota")}<span><b>¿Primera vez? Guía rápida de 1 minuto</b>Cómo anotar una venta, la mercadería, los fiados y el cierre del día.</span>${fl}</button>`);
-    if (!leerLocal("angie-caja-nuevo-310", false)) a.unshift(`<button type="button" class="alerta oro" data-accion="novedades">${ico("idea")}<span><b>Lo nuevo: escanear la prenda con la cámara</b>Y también Innovación, Clientas y el botón Háblame. Toca para ver dónde está cada cosa.</span>${fl}</button>`);
+    if (!leerLocal("angie-caja-nuevo-311", false)) a.unshift(`<button type="button" class="alerta oro" data-accion="novedades">${ico("idea")}<span><b>Lo nuevo: Inicio más simple</b>Arriba quedan Escanear y vender, Cierre del día y Fiados. Lo demás está en Más. Toca para ver dónde está cada cosa.</span>${fl}</button>`);
     const hayDatos = (r && r.prendas) || fiados.length || notas.length || +($("#hoy-monto").dataset.valor || 0) > 0 || Object.keys(precios).length > 0;
     const diasRespaldo = ajustes.ultimo_respaldo ? Math.round((Date.parse(hoyF) - Date.parse(ajustes.ultimo_respaldo)) / 864e5) : null;
     if (esDuena() && hayDatos && (diasRespaldo === null || diasRespaldo >= 7)) a.push(`<button type="button" class="alerta info" data-accion="respaldo">${ico("descargar")}<span><b>Descarga el respaldo de la semana</b>${diasRespaldo === null ? "Todavía no hay una copia en el computador." : `La última copia es de hace ${diasRespaldo} días.`} Toca para guardarla.</span>${fl}</button>`);
@@ -375,11 +375,11 @@
     if (b.dataset.accion === "cierre") hojaCierreDia();
     if (b.dataset.accion === "novedades") hojaNovedades();
   });
-  // Lo nuevo de las versiones 3.9 y 3.10, explicado con calma (se muestra hasta que la dueña lo lee).
+  // Lo nuevo de las versiones 3.9 a 3.11, explicado con calma (se muestra hasta que la dueña lo lee).
   function hojaNovedades() {
-    guardarLocal("angie-caja-nuevo-310", true); guardarLocal("angie-caja-nuevo-39", true);
+    guardarLocal("angie-caja-nuevo-311", true); guardarLocal("angie-caja-nuevo-310", true); guardarLocal("angie-caja-nuevo-39", true);
     abrirHoja("Lo nuevo en tu app", `
-      <p class="intro-suave">Tu app tiene partes nuevas. Puedes llegar a todas tocando el botón grande <b>Háblame</b> y diciendo adónde quieres ir.</p>
+      <p class="intro-suave"><b>Inicio ahora es más simple:</b> arriba quedan solo <b>Escanear y vender</b>, <b>Cierre del día</b> y <b>Fiados</b>. Notas, Clientas, Llegó mercadería, Innovación y ¿Cuánto gano? están en la pestaña <b>Más</b> (abajo a la derecha). También puedes llegar a todo tocando <b>Háblame</b> y diciendo adónde quieres ir.</p>
       <button type="button" class="menu-fila" data-novedad-escanear><span class="accion-ico a2"><svg class="ico"><use href="#i-codigo"/></svg></span><span>Escanear prenda<small>Apunta la cámara al código de la etiqueta y la prenda se agrega sola a la venta. La primera vez eliges qué prenda es; después la reconoce.</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
       <button type="button" class="menu-fila" data-ir="innovacion"><span class="accion-ico a3"><svg class="ico"><use href="#i-idea"/></svg></span><span>Innovación<small>Las 5 ideas para vender más. Cada una se puede escuchar.</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
       <button type="button" class="menu-fila" data-ir="clientas"><span class="accion-ico a1"><svg class="ico"><use href="#i-clientas"/></svg></span><span>Clientas<small>Tallas, gustos y encargos de tus clientas, sin teléfonos.</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
@@ -1200,7 +1200,7 @@
     guardarLocal("angie-caja-guia-vista", true); pintarAlertas();
     abrirHoja("Guía rápida", `
       <ol class="pasos-instalar">
-        <li><b>Cada venta:</b> Inicio → <b>Nueva venta</b> → busca la prenda → talla y cantidad con − y + → cómo pagó → <b>Cobrar</b>. Si no hay internet, la venta queda en el celular y se envía sola después.</li>
+        <li><b>Cada venta:</b> Inicio → <b>Escanear y vender</b> (o la pestaña <b>Vender</b>) → busca la prenda → talla y cantidad con − y + → cómo pagó → <b>Cobrar</b>. Si no hay internet, la venta queda en el celular y se envía sola después.</li>
         <li><b>Vender escaneando:</b> en Vender toca <b>Escanear prenda</b> y apunta la cámara al código de barras de la etiqueta. La primera vez eliges qué prenda y talla es (queda guardado); después se agrega sola. Escanea todas las prendas que lleva, toca <b>Listo, ir a cobrar</b>, revisa talla y precio, elige cómo pagó y <b>Cobrar</b>.</li>
         <li><b>Llegó mercadería:</b> anota prenda (o escanea su código con el botón de la cámara), tallas, cantidades y lo que te costó cada una. El stock se descuenta solo con cada venta.</li>
         <li><b>Fiado:</b> al vender elige <b>Fiado</b> y escribe el nombre de la clienta (y lo que pagó al llevársela, si pagó algo). Cuando te abone, ve a <b>Fiados</b>, toca su nombre y anota el abono.</li>

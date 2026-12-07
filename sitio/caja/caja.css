@@ -138,7 +138,8 @@ details[open] > summary::after { transform: rotate(90deg); }
 .hero-grafico rect.hoy { fill: var(--frambuesa-clara); }
 @keyframes crecer { from { transform: scaleY(0); } }
 
-.acciones { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+.acciones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 6px; }
+.acciones-pie { margin: 0 2px 14px; font-size: .75rem; color: var(--noche-3); text-align: center; }
 .accion { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 2px; font-size: .6875rem !important; border: 0; border-radius: var(--radio); background: var(--blanco); box-shadow: var(--sombra); font: 700 .75rem/1.15 var(--f-txt); color: var(--noche); cursor: pointer; text-align: center; }
 .accion-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; }
 .a1 { background: var(--rubor); color: var(--frambuesa); } .a2 { background: #E6E9F7; color: var(--noche); } .a3 { background: var(--oro-fondo); color: #8A5A00; } .a4 { background: var(--ok-fondo); color: var(--ok); } .a5 { background: var(--mal-fondo); color: var(--mal); }
