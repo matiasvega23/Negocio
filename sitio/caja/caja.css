@@ -540,3 +540,11 @@ textarea:focus { border-color: var(--frambuesa-clara); box-shadow: 0 0 0 3px var
 .voz-todas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .voz-opcion { min-height: 52px; padding: 8px 10px; border: 1px solid var(--linea, #E4E1EA); border-radius: 12px; background: var(--blanco); font: 700 .9375rem/1.2 var(--f-txt); color: var(--noche); cursor: pointer; text-align: left; }
 .accion { min-height: 84px; }
+
+/* 3.10 · Escanear prenda */
+.escanear-grande { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 10px; padding: 12px 14px; border: 2px dashed var(--frambuesa-clara); border-radius: var(--radio); background: var(--blanco); color: var(--tinta); text-align: left; cursor: pointer; font: 400 .8125rem/1.3 var(--f-txt); }
+.escanear-grande b { display: block; font-size: 1rem; color: var(--frambuesa-osc); }
+.escanear-grande small { display: block; color: var(--suave); }
+.escanear-grande:active { transform: scale(.98); }
+.esc-cuenta { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; margin-bottom: 8px; border-radius: 12px; background: var(--ok-fondo); color: var(--ok); }
+.esc-cuenta small { color: inherit; opacity: .85; }

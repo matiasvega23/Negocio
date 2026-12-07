@@ -100,6 +100,7 @@
 
       <div class="acciones">
         <button type="button" class="accion" data-ir="vender"><span class="accion-ico a1"><svg class="ico"><use href="#i-caja"/></svg></span>Nueva venta</button>
+        <button type="button" class="accion" data-escanear><span class="accion-ico a2"><svg class="ico"><use href="#i-codigo"/></svg></span>Escanear y vender</button>
         <button type="button" class="accion" data-abrir="entrada"><span class="accion-ico a2"><svg class="ico"><use href="#i-inventario"/></svg></span>Llegó mercadería</button>
         <button type="button" class="accion" data-ir="notas"><span class="accion-ico a3"><svg class="ico"><use href="#i-nota"/></svg><i class="burbuja burbuja-accion" id="burbuja-notas" hidden></i></span>Notas</button>
         <button type="button" class="accion" data-ir="fiados"><span class="accion-ico a5"><svg class="ico"><use href="#i-fiado"/></svg><i class="burbuja burbuja-accion" id="burbuja-fiados" hidden></i></span>Fiados</button>
@@ -129,8 +130,9 @@
       <div class="buscador">
         <svg class="ico"><use href="#i-buscar"/></svg>
         <input id="buscar" type="search" placeholder="¿Qué se vendió? Ej: sostén, calzas, pijama" autocomplete="off" aria-label="Buscar prenda">
-        <div class="buscador-botones"><button type="button" class="boton-icono" id="voz-venta" aria-label="Anotar la venta con la voz" hidden><svg class="ico"><use href="#i-microfono"/></svg></button><button type="button" class="boton-icono" id="escanear-venta" aria-label="Leer el código de barras con la cámara"><svg class="ico"><use href="#i-codigo"/></svg></button></div>
+        <div class="buscador-botones"><button type="button" class="boton-icono" id="voz-venta" aria-label="Anotar la venta con la voz" hidden><svg class="ico"><use href="#i-microfono"/></svg></button><button type="button" class="boton-icono" id="escanear-venta" data-escanear aria-label="Escanear el código de barras de la prenda con la cámara"><svg class="ico"><use href="#i-codigo"/></svg></button></div>
       </div>
+      <button type="button" class="escanear-grande" data-escanear><span class="accion-ico a2"><svg class="ico"><use href="#i-codigo"/></svg></span><span><b>Escanear prenda</b><small>Apunta la cámara al código de barras de la etiqueta</small></span></button>
       <ul class="resultados" id="resultados" aria-label="Prendas encontradas"></ul>
       <div id="lineas" class="lineas" aria-live="polite"></div>
       <div class="vacio" id="vacio-venta">
@@ -393,6 +395,7 @@
 
 <script src="/js/datos.js"></script>
 <script src="/caja/entender.js"></script>
+<script src="/caja/lector.js"></script>
 <script src="/caja/caja.js"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@
    De las clientas solo guarda el nombre o apodo de quien compra fiado: nunca teléfonos, RUT ni direcciones. */
 (() => {
   "use strict";
-  const VERSION = "Versión 3.9 · diciembre 2026";
+  const VERSION = "Versión 3.10 · diciembre 2026";
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -350,7 +350,7 @@
     const sinPrecio = productos.filter(p => !precios[p.id]).length;
     if (sinPrecio && productos.length) a.push(`<button type="button" class="alerta info" data-ir="precios">${ico("precio")}<span><b>${sinPrecio} prendas del catálogo sin precio</b>Con precio, la venta se anota más rápido y se calcula el margen.</span>${fl}</button>`);
     if (!leerLocal("angie-caja-guia-vista", false)) a.unshift(`<button type="button" class="alerta info" data-accion="guia">${ico("nota")}<span><b>¿Primera vez? Guía rápida de 1 minuto</b>Cómo anotar una venta, la mercadería, los fiados y el cierre del día.</span>${fl}</button>`);
-    if (!leerLocal("angie-caja-nuevo-39", false)) a.unshift(`<button type="button" class="alerta oro" data-accion="novedades">${ico("idea")}<span><b>Lo nuevo: Innovación, Clientas y el botón Háblame</b>Toca para ver dónde está cada cosa. Toma un minuto.</span>${fl}</button>`);
+    if (!leerLocal("angie-caja-nuevo-310", false)) a.unshift(`<button type="button" class="alerta oro" data-accion="novedades">${ico("idea")}<span><b>Lo nuevo: escanear la prenda con la cámara</b>Y también Innovación, Clientas y el botón Háblame. Toca para ver dónde está cada cosa.</span>${fl}</button>`);
     const hayDatos = (r && r.prendas) || fiados.length || notas.length || +($("#hoy-monto").dataset.valor || 0) > 0 || Object.keys(precios).length > 0;
     const diasRespaldo = ajustes.ultimo_respaldo ? Math.round((Date.parse(hoyF) - Date.parse(ajustes.ultimo_respaldo)) / 864e5) : null;
     if (esDuena() && hayDatos && (diasRespaldo === null || diasRespaldo >= 7)) a.push(`<button type="button" class="alerta info" data-accion="respaldo">${ico("descargar")}<span><b>Descarga el respaldo de la semana</b>${diasRespaldo === null ? "Todavía no hay una copia en el computador." : `La última copia es de hace ${diasRespaldo} días.`} Toca para guardarla.</span>${fl}</button>`);
@@ -375,18 +375,22 @@
     if (b.dataset.accion === "cierre") hojaCierreDia();
     if (b.dataset.accion === "novedades") hojaNovedades();
   });
-  // Lo nuevo de la versión 3.9, explicado con calma (se muestra hasta que la dueña lo lee).
+  // Lo nuevo de las versiones 3.9 y 3.10, explicado con calma (se muestra hasta que la dueña lo lee).
   function hojaNovedades() {
-    guardarLocal("angie-caja-nuevo-39", true);
+    guardarLocal("angie-caja-nuevo-310", true); guardarLocal("angie-caja-nuevo-39", true);
     abrirHoja("Lo nuevo en tu app", `
       <p class="intro-suave">Tu app tiene partes nuevas. Puedes llegar a todas tocando el botón grande <b>Háblame</b> y diciendo adónde quieres ir.</p>
+      <button type="button" class="menu-fila" data-novedad-escanear><span class="accion-ico a2"><svg class="ico"><use href="#i-codigo"/></svg></span><span>Escanear prenda<small>Apunta la cámara al código de la etiqueta y la prenda se agrega sola a la venta. La primera vez eliges qué prenda es; después la reconoce.</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
       <button type="button" class="menu-fila" data-ir="innovacion"><span class="accion-ico a3"><svg class="ico"><use href="#i-idea"/></svg></span><span>Innovación<small>Las 5 ideas para vender más. Cada una se puede escuchar.</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
       <button type="button" class="menu-fila" data-ir="clientas"><span class="accion-ico a1"><svg class="ico"><use href="#i-clientas"/></svg></span><span>Clientas<small>Tallas, gustos y encargos de tus clientas, sin teléfonos.</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
       ${esDuena() ? `<button type="button" class="menu-fila" data-ir="orden" data-filtro="resultado"><span class="accion-ico a4"><svg class="ico"><use href="#i-ganancia"/></svg></span><span>Ordenar la tienda<small>Proveedores, compras, gastos y ¿cuánto gano?</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>` : ""}
       <div class="explica"><p><b>Háblale como le hablas a una persona.</b> Por ejemplo:</p>
         <ul><li>«Cerré con diez lucas» o «hoy hice 45 mil, 30 en efectivo y 15 con tarjeta».</li><li>«¿Quién me debe?»</li><li>«Llegó ropa».</li><li>«Muéstrame las ideas».</li><li>«¿Cuánto gano?»</li></ul>
         <p>Si no entiende bien, te muestra botones para que elijas. Nada se guarda sin que tú toques «Guardar».</p></div>`, c => {
-      c.onclick = e => { const b = e.target.closest("[data-ir]"); if (!b) return; e.stopPropagation(); cerrarHoja(); setTimeout(() => ir(b.dataset.ir, { filtro: b.dataset.filtro }), 260); };
+      c.onclick = e => {
+        if (e.target.closest("[data-novedad-escanear]")) { e.stopPropagation(); cerrarHoja(); setTimeout(() => escanearVenta(false), 260); return; }
+        const b = e.target.closest("[data-ir]"); if (!b) return; e.stopPropagation(); cerrarHoja(); setTimeout(() => ir(b.dataset.ir, { filtro: b.dataset.filtro }), 260);
+      };
     });
   }
 
@@ -1197,7 +1201,8 @@
     abrirHoja("Guía rápida", `
       <ol class="pasos-instalar">
         <li><b>Cada venta:</b> Inicio → <b>Nueva venta</b> → busca la prenda → talla y cantidad con − y + → cómo pagó → <b>Cobrar</b>. Si no hay internet, la venta queda en el celular y se envía sola después.</li>
-        <li><b>Llegó mercadería:</b> anota prenda, tallas, cantidades y lo que te costó cada una. El stock se descuenta solo con cada venta.</li>
+        <li><b>Vender escaneando:</b> en Vender toca <b>Escanear prenda</b> y apunta la cámara al código de barras de la etiqueta. La primera vez eliges qué prenda y talla es (queda guardado); después se agrega sola. Escanea todas las prendas que lleva, toca <b>Listo, ir a cobrar</b>, revisa talla y precio, elige cómo pagó y <b>Cobrar</b>.</li>
+        <li><b>Llegó mercadería:</b> anota prenda (o escanea su código con el botón de la cámara), tallas, cantidades y lo que te costó cada una. El stock se descuenta solo con cada venta.</li>
         <li><b>Fiado:</b> al vender elige <b>Fiado</b> y escribe el nombre de la clienta (y lo que pagó al llevársela, si pagó algo). Cuando te abone, ve a <b>Fiados</b>, toca su nombre y anota el abono.</li>
         <li><b>Notas:</b> recordatorios con fecha, ideas de compra y lo que falta. La lista de compras se puede enviar por WhatsApp.</li>
         <li><b>Cierre del día:</b> revisa el total, cuántas personas se fueron sin atender y los WhatsApp sin responder.</li>
@@ -1803,7 +1808,7 @@
       case "calendario": hojaCalendario(); break;
       case "cuadre": hojaCuadre(); break;
       case "meta": esDuena() ? hojaMeta() : aviso("La meta la cambia la dueña."); break;
-      case "codigo": ir("vender"); setTimeout(() => { const b = $("#escanear-venta"); if (b && !b.hidden) b.click(); }, 250); break;
+      case "codigo": escanearVenta(false); break;
       case "ayuda": hojaGuia(); break;
       case "respaldo": esDuena() ? hojaRespaldo() : aviso("El respaldo lo descarga la dueña."); break;
     }
@@ -1841,12 +1846,15 @@
   if (!Reconocimiento) $$("[data-hablame] small").forEach(x => { x.textContent = "Toca para elegir adónde ir"; });
 
   // ================= CÓDIGOS DE BARRAS =================
-  // Lee el código de la etiqueta con la cámara (BarcodeDetector: Chrome en Android). Si el celular no lo permite, se escribe.
+  // Lee el código de la etiqueta con la cámara. Si el celular trae lector incorporado (BarcodeDetector: Chrome en Android)
+  // se usa ese; si no (iPhone, Windows, algunos Android), se usa el lector propio de la app (lector.js), que mira cuadros
+  // de la cámara y exige leer el mismo número 2 veces seguidas (3 si es un EAN-8, que es más corto) antes de aceptarlo.
   // La primera vez se elige a qué prenda y talla corresponde; desde ahí la app la reconoce sola en Vender y en Llegó mercadería.
   // La cámara se apaga al leer el código o al cerrar; no se guarda ni se envía ninguna imagen.
   let camara = null, turnoCamara = 0;
   const codigoOk = c => /^[0-9A-Za-z.\-]{4,40}$/.test(c);
-  const puedeEscanear = () => "BarcodeDetector" in window && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  const hayCamara = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  const puedeEscanear = () => hayCamara() && ("BarcodeDetector" in window || typeof Lector !== "undefined");
   function detenerCamara() {
     turnoCamara++;
     if (!camara) return;
@@ -1854,20 +1862,49 @@
     try { camara.stream && camara.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
     camara = null;
   }
+  // Devuelve { nativo, leer(video) → { texto, formato } | null } o null si no hay cómo leer.
+  async function crearLector(soloPropio) {
+    if (!soloPropio && "BarcodeDetector" in window) {
+      try {
+        const soportados = await BarcodeDetector.getSupportedFormats().catch(() => []);
+        const preferidos = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "code_93", "itf", "codabar", "qr_code"].filter(f => soportados.includes(f));
+        if (preferidos.length) {
+          const det = new BarcodeDetector({ formats: preferidos });
+          return { nativo: true, leer: async video => { const r = await det.detect(video); return r.length ? { texto: String(r[0].rawValue || "").trim(), formato: r[0].format || "" } : null; } };
+        }
+      } catch (e) { /* sigue con el lector propio */ }
+    }
+    if (typeof Lector === "undefined") return null;
+    const lienzo = document.createElement("canvas"), ctx = lienzo.getContext("2d", { willReadFrequently: true });
+    return { nativo: false, leer: async video => {
+      const vw = video.videoWidth, vh = video.videoHeight;
+      if (!vw || !vh) return null;
+      // Solo la franja del medio (donde está la mira), sin achicarla: las barras finas necesitan cada píxel.
+      const sw = Math.round(vw * 0.86), sh = Math.round(vh * 0.5), sx = Math.round((vw - sw) / 2), sy = Math.round((vh - sh) / 2);
+      const k = Math.min(1, 1280 / sw), w = Math.round(sw * k), h = Math.round(sh * k);
+      if (lienzo.width !== w) lienzo.width = w;
+      if (lienzo.height !== h) lienzo.height = h;
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
+      return Lector.leerImagen(Lector.gris(ctx.getImageData(0, 0, w, h).data, w, h), w, h);
+    } };
+  }
   async function traerCodigos() {
     const d = await api("GET", { accion: "codigos" });
     codigos = d.codigos || {}; guardarLocal("angie-caja-codigos", codigos); pintarAjustes();
     return codigos;
   }
   const prendaDeCodigo = x => x.producto && porId[x.producto] ? porId[x.producto] : { id: null, n: x.descripcion, tallas: [] };
-  function hojaEscaner(titulo, alLeer) {
+  // extra (opcional): { arriba: html que va sobre la cámara, alTocar(ev, c) → true si atendió el toque,
+  //   ignorar: código recién leído que no se vuelve a contar hasta que salga de la cámara por 1,2 segundos }
+  function hojaEscaner(titulo, alLeer, extra = {}) {
     const puede = puedeEscanear();
-    abrirHoja(titulo, `
+    abrirHoja(titulo, `${extra.arriba || ""}
       ${puede ? `<div class="camara"><video id="esc-video" playsinline muted></video><i class="mira"></i></div><p class="ayuda" id="esc-estado">Abriendo la cámara… Apunta al código de barras de la etiqueta.</p>`
-        : `<p class="ayuda">Este equipo no permite leer códigos con la cámara desde la app (pasa en iPhone y en algunos computadores). Escribe los números que aparecen bajo las barras.</p>`}
+        : `<p class="ayuda">Este equipo no tiene cámara disponible para la app (o el navegador no la permite). Escribe los números que aparecen bajo las barras.</p>`}
       <div class="campo"><label for="esc-manual">${puede ? "O escribe el código" : "Código"}</label><input id="esc-manual" type="text" inputmode="numeric" maxlength="40" autocomplete="off" placeholder="Ej: 7801234567890"></div>
       <button type="button" class="boton boton-suave ancho" id="esc-usar">Usar este código</button>`, async c => {
       c.onclick = ev => {
+        if (extra.alTocar && extra.alTocar(ev, c)) return;
         if (!ev.target.closest("#esc-usar")) return;
         const v = c.querySelector("#esc-manual").value.trim();
         if (!codigoOk(v)) { aviso("Escribe el código (solo números o letras, mínimo 4)."); return; }
@@ -1877,24 +1914,38 @@
       const estado = t => { const s = c.querySelector("#esc-estado"); if (s) s.textContent = t; };
       const turno = turnoCamara;
       try {
-        const soportados = await BarcodeDetector.getSupportedFormats().catch(() => []);
-        const preferidos = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "code_93", "itf", "codabar", "qr_code"].filter(f => soportados.includes(f));
-        const det = new BarcodeDetector(preferidos.length ? { formats: preferidos } : undefined);
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+        let lector = await crearLector();
+        if (!lector) throw new Error("sin lector");
+        // Se pide buena resolución: con el lector propio, cada barra fina necesita al menos 2 píxeles.
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
         const video = c.querySelector("#esc-video");
         // Si la hoja se cerró o cambió mientras se pedía permiso, la cámara se apaga de inmediato.
         if (!video || turno !== turnoCamara || $("#hoja").hidden) { stream.getTracks().forEach(t => t.stop()); return; }
         camara = { stream, activa: true };
+        try { const pista = stream.getVideoTracks()[0], cap = pista.getCapabilities ? pista.getCapabilities() : {}; if (cap.focusMode && cap.focusMode.includes("continuous")) await pista.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch (e) {}
         video.srcObject = stream; await video.play();
-        estado("Apunta al código de barras. Se lee solo.");
+        estado(lector.nativo ? "Apunta al código de barras. Se lee solo." : "Apunta al código de barras dentro del marco, a un palmo de distancia y con buena luz. Se lee solo.");
+        let previo = "", veces = 0, errores = 0, intentos = 0, ignorar = extra.ignorar || "", vistoIgnorado = Date.now();
         const buscar = async () => {
-          if (!camara || !camara.activa) return;
+          if (!camara || !camara.activa || turno !== turnoCamara) return;
           try {
-            const r = await det.detect(video);
-            const cod = r.length ? String(r[0].rawValue || "").trim() : "";
-            if (cod && codigoOk(cod)) { vibrar([15, 40, 15]); detenerCamara(); alLeer(cod); return; }
-          } catch (e) {}
-          if (camara) camara.t = setTimeout(buscar, 220);
+            const r = await lector.leer(video);
+            const cod = r && r.texto ? String(r.texto).trim() : "";
+            // La prenda recién agregada sigue frente a la cámara: no se cuenta de nuevo hasta que la saquen.
+            if (ignorar) { if (cod === ignorar) vistoIgnorado = Date.now(); else if (Date.now() - vistoIgnorado > 1200) ignorar = ""; }
+            if (cod && codigoOk(cod) && cod !== ignorar) {
+              // Lector propio: el mismo número en cuadros seguidos, para no aceptar una lectura al azar.
+              veces = cod === previo ? veces + 1 : 1; previo = cod;
+              const hace = lector.nativo ? 1 : (r.formato === "ean_8" ? 3 : 2);
+              if (veces >= hace) { vibrar([15, 40, 15]); detenerCamara(); alLeer(cod); return; }
+            }
+            errores = 0;
+          } catch (e) {
+            // Si el lector incorporado falla una y otra vez, se cambia al lector propio.
+            if (lector.nativo && ++errores > 5 && typeof Lector !== "undefined") { lector = await crearLector(true); errores = 0; }
+          }
+          if (++intentos === 40) estado("¿No lo lee? Acerca o aleja un poco el celular, que no brille la etiqueta, o escribe los números de abajo.");
+          if (camara) camara.t = setTimeout(buscar, lector.nativo ? 220 : 90);
         };
         buscar();
       } catch (e) {
@@ -1903,16 +1954,35 @@
       }
     });
   }
+
+  // Al ver un código nuevo, propone prendas probables: (1) la de un código ya guardado que se parece mucho
+  // (las marcas suelen numerar seguidas las tallas de un mismo modelo) y (2) las del catálogo cuyo número de modelo
+  // aparece dentro del código. Son solo sugerencias: ella elige.
+  function sugerirPorCodigo(cod) {
+    const c = String(cod).toLowerCase().replace(/[^0-9a-z]/g, ""), vistas = new Set(), out = [];
+    const sumar = (p, por) => { const k = p.id || p.n; if (!k || vistas.has(k) || out.length >= 4) return; vistas.add(k); out.push(Object.assign({}, p, { por })); };
+    if (c.length >= 12) for (const [k, x] of Object.entries(codigos)) {
+      const o = String(k).toLowerCase();
+      if (o.length === c.length && o !== c && o.slice(0, c.length - 3) === c.slice(0, c.length - 3)) sumar(prendaDeCodigo(x), `Parecido al código de ${x.descripcion}${x.talla ? " talla " + x.talla : ""}`);
+    }
+    for (const p of CATALOGO) {
+      if (!p.id) continue;
+      const modelos = (p.id.toLowerCase().match(/\d{3,}/g) || []).filter(m => m.length >= 4 || c.length <= 12);
+      if (modelos.some(m => c.includes(m))) sumar(p, "Su número de modelo está en el código");
+    }
+    return out;
+  }
   // Busca el código; si es nuevo, pide elegir la prenda y la talla y lo guarda.
   function conCodigo(cod, alListo) {
     if (codigos[cod]) { alListo(codigos[cod]); return; }
-    const est = { p: null, res: [] };
+    const est = { p: null, res: [], sug: sugerirPorCodigo(cod) };
     const html = () => `<div class="elegida"><b>Código nuevo: ${esc(cod)}</b></div>
       <p class="ayuda">¿A qué prenda corresponde? Se elige una sola vez; la próxima vez la app la reconoce sola.</p>
       ${est.p ? `<div class="elegida"><b>${esc(est.p.n)}</b><button type="button" class="enlace" id="cod-cambiar">Cambiar</button></div>
         <div class="campo"><label for="cod-talla">Talla de esta etiqueta</label>${est.p.tallas && est.p.tallas.length ? `<select id="cod-talla"><option value="">Sin talla / varias</option>${est.p.tallas.map(t => `<option>${esc(t)}</option>`).join("")}</select>` : `<input id="cod-talla" type="text" maxlength="16" placeholder="Opcional">`}</div>
         <button type="button" class="boton boton-principal" id="cod-guardar">Guardar y seguir</button>`
-      : `<div class="buscador"><svg class="ico"><use href="#i-buscar"/></svg><input id="cod-buscar" type="search" placeholder="Buscar la prenda" autocomplete="off" aria-label="Buscar prenda"></div><ul class="resultados" id="cod-res"></ul>`}`;
+      : `${est.sug.length ? `<span class="etiqueta">¿Es alguna de estas?</span><ul class="resultados" id="cod-sug">${est.sug.map((p, i) => `<li><button type="button" data-s="${i}"><span>${esc(p.n)}<small>${esc(p.por)}</small></span><i class="mas">+</i></button></li>`).join("")}</ul><span class="etiqueta">Si no, búscala</span>` : ""}
+        <div class="buscador"><svg class="ico"><use href="#i-buscar"/></svg><input id="cod-buscar" type="search" placeholder="Buscar la prenda" autocomplete="off" aria-label="Buscar prenda"></div><ul class="resultados" id="cod-res"></ul>`}`;
     abrirHoja("Asociar código", html(), c => {
       c.oninput = ev => {
         if (ev.target.id !== "cod-buscar") return;
@@ -1921,6 +1991,8 @@
           + (q.trim().length > 1 ? `<li><button type="button" data-libre="${esc(q.trim().slice(0, 80))}"><span>Anotar "${esc(q.trim())}"<small>Prenda escrita a mano</small></span><i class="mas">+</i></button></li>` : "");
       };
       c.onclick = async ev => {
+        const s = ev.target.closest("#cod-sug button");
+        if (s) { est.p = est.sug[+s.dataset.s]; c.innerHTML = html(); vibrar(8); return; }
         const r = ev.target.closest("#cod-res button");
         if (r) { est.p = r.dataset.libre ? { id: null, n: r.dataset.libre, tallas: [] } : est.res[+r.dataset.i]; c.innerHTML = html(); vibrar(8); return; }
         if (ev.target.closest("#cod-cambiar")) { est.p = null; c.innerHTML = html(); return; }
@@ -1932,24 +2004,44 @@
           hojaSucia = false; alListo(d.codigo);
         } catch (err) { b.disabled = false; fallo(err, "No se guardó el código"); }
       };
-      setTimeout(() => { const i = c.querySelector("#cod-buscar"); if (i) i.focus(); }, 300);
+      setTimeout(() => { const i = c.querySelector("#cod-buscar"); if (i && !est.sug.length) i.focus(); }, 300);
     });
   }
-  function ventaPorCodigo(x) {
-    cerrarHoja();
-    if (vistaActual !== "vender") ir("vender");
-    const p = prendaDeCodigo(x);
-    agregarLinea(p);
-    const l = lineas[lineas.length - 1];
-    if (x.talla) l.talla = x.talla;
-    pintarLineas();
-    aviso(`Agregado: ${p.n}${x.talla ? " talla " + x.talla : ""}. Lee otro código o toca Cobrar.`);
+  // Vender escaneando: cada prenda leída se suma a la venta y la cámara se abre de nuevo para la siguiente.
+  // Si se lee dos veces la misma prenda y talla, sube la cantidad en vez de repetir la línea.
+  let escaneadas = 0, ultimaEscaneada = "";
+  function agregarPorCodigo(x) {
+    const p = prendaDeCodigo(x), talla = x.talla || "";
+    const igual = lineas.find(l => (l.producto || null) === (p.id || null) && l.descripcion === (p.n || "") && (l.talla || "") === talla);
+    if (igual) { igual.cantidad = (+igual.cantidad || 1) + 1; pintarLineas(); }
+    else { agregarLinea(p); const l = lineas[lineas.length - 1]; if (talla) l.talla = talla; pintarLineas(); }
+    escaneadas++; ultimaEscaneada = `${p.n}${talla ? " talla " + talla : ""}`;
   }
-  $("#escanear-venta").addEventListener("click", () => hojaEscaner("Leer código de barras", cod => conCodigo(cod, ventaPorCodigo)));
+  function escanearVenta(seguir, recien = "") {
+    if (!seguir) { escaneadas = 0; ultimaEscaneada = ""; }
+    if (vistaActual !== "vender") ir("vender");
+    const arriba = escaneadas ? `<div class="esc-cuenta" role="status"><b>✓ ${escaneadas} ${escaneadas === 1 ? "prenda agregada" : "prendas agregadas"}</b><small>Última: ${esc(ultimaEscaneada)}</small></div>
+      <button type="button" class="boton boton-principal ancho" id="esc-listo">Listo, ir a cobrar</button>
+      <p class="ayuda">¿Lleva otra prenda? Apunta a su código. Si lleva 2 iguales, saca la etiqueta de la cámara y vuelve a mostrarla, o usa el + en la venta.</p>` : "";
+    hojaEscaner(escaneadas ? "Escanear otra prenda" : "Escanear prenda", cod => conCodigo(cod, x => { agregarPorCodigo(x); vibrar(10); escanearVenta(true, cod); }), {
+      arriba, ignorar: seguir ? recien : "",
+      alTocar: ev => {
+        if (!ev.target.closest("#esc-listo")) return false;
+        cerrarHoja();
+        setTimeout(() => {
+          const sinTalla = lineas.some(l => l.tallas && l.tallas.length && !l.talla), sinPrecio = lineas.some(l => !(+l.precio > 0));
+          aviso(sinTalla || sinPrecio ? `Revisa ${sinTalla ? "la talla" : ""}${sinTalla && sinPrecio ? " y " : ""}${sinPrecio ? "el precio" : ""} de cada prenda, elige cómo pagó y toca Cobrar.` : "Elige cómo pagó y toca Cobrar.", 4500);
+          const g = $("#medio"); if (g) g.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 260);
+        return true;
+      }
+    });
+  }
+  $$("[data-escanear]").forEach(b => b.addEventListener("click", () => escanearVenta(false)));
   $("#ver-codigos").addEventListener("click", () => {
     const lista = Object.entries(codigos).sort((a, b) => a[1].descripcion.localeCompare(b[1].descripcion));
     abrirHoja("Códigos de barras", `
-      <p class="ayuda">En Vender y en Llegó mercadería, toca el botón del código y apunta la cámara a la etiqueta. La primera vez eliges la prenda y la talla; después se reconoce sola.${puedeEscanear() ? "" : " Este equipo no permite usar la cámara para leer códigos: se pueden escribir a mano."}</p>
+      <p class="ayuda">En Vender toca <b>Escanear prenda</b> (o en Llegó mercadería, el botón del código) y apunta la cámara a la etiqueta. La primera vez eliges la prenda y la talla; después se reconoce sola.${puedeEscanear() ? "" : " Este equipo no permite usar la cámara para leer códigos: se pueden escribir a mano."}</p>
       <button type="button" class="boton boton-principal ancho" id="cod-probar"><svg class="ico"><use href="#i-codigo"/></svg> Asociar un código nuevo</button>
       <span class="etiqueta">${lista.length} código${lista.length === 1 ? "" : "s"} asociado${lista.length === 1 ? "" : "s"}</span>
       ${lista.map(([k, x]) => `<div class="mov"><span>${esc(x.descripcion)}${x.talla ? " · " + esc(x.talla) : ""}<small>${esc(k)}</small></span>${esDuena() ? `<button type="button" class="borrar-mov" data-cod="${esc(k)}" aria-label="Quitar código">✕</button>` : ""}</div>`).join("") || `<p class="ayuda">Todavía no hay códigos asociados.</p>`}`, c => {
