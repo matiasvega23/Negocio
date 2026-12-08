@@ -215,6 +215,7 @@
     { id: "meta", nombre: "Meta del día", frases: ["meta del dia", "cuanto tengo que vender"], palabras: ["meta", "metas", "objetivo"] },
     { id: "codigo", nombre: "Leer código de barras", frases: ["codigo de barras", "leer el codigo", "escanear"], palabras: ["codigo", "codigos", "escanear", "barras"] },
     { id: "ayuda", nombre: "Guía rápida", frases: ["como se usa", "no se como", "ensename", "explicame", "necesito ayuda"], palabras: ["ayuda", "guia", "tutorial", "instrucciones"] },
+    { id: "salud", nombre: "Salud de los datos", frases: ["salud de los datos", "que datos faltan", "datos que faltan", "revisar los datos", "revisa los datos", "datos raros", "que falta anotar", "esta todo bien anotado", "revisar lo anotado"], palabras: ["salud", "revision"] },
     { id: "respaldo", nombre: "Respaldo de los datos", frases: ["copia de seguridad", "guardar una copia", "descargar los datos"], palabras: ["respaldo", "respaldar"] }
   ];
   const TODAS_PALABRAS = DESTINOS.flatMap(d => d.palabras.map(p => [p, d.id]));

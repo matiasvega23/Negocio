@@ -399,6 +399,160 @@ function analizarInventario(inv, ventas30, precios) {
   return { filas: filas.sort((a, b) => a.descripcion.localeCompare(b.descripcion) || a.talla.localeCompare(b.talla)), resumen };
 }
 
+// ---------- Salud de los datos (versión 3.12) ----------
+// Revisa qué datos faltan o están raros en los últimos 30 días. Solo mira: nunca cambia ni borra nada ("limpiar no es borrar").
+// Cada hallazgo dice cuántos son, por qué importa, unos ejemplos y adónde ir a corregirlo. Un vacío no se toma como cero.
+// Los datos de contacto que aparezcan en nombres o notas se muestran tapados (Ley 21.719: no guardar lo que no se necesita).
+const CONTACTO = [/[a-z0-9._%+-]+@[a-z0-9-]+\.[a-z]{2,}/i, /(?:\+?56[\s.-]?)?\b9[\s.-]?\d{4}[\s.-]?\d{4}\b/, /\b\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\b/];
+const pareceContacto = t => CONTACTO.some(r => r.test(String(t || "")));
+const tapar = t => String(t || "").replace(/[a-z0-9._%+-]+@/gi, "•••@").replace(/\d/g, "•");
+const clp = n => "$" + Math.round(n || 0).toLocaleString("es-CL");
+const fechaCorta = f => `${f.slice(8, 10)}-${f.slice(5, 7)}`;
+const diasEntre = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
+function revisarSalud({ hoy, ventas, cierres, inv, precios, fiados, clientas, duena, ajustes, gastos, compras, proveedores }) {
+  const H = [];
+  const pl = (n, uno, varios) => n === 1 ? uno : varios;
+  const add = (id, area, nivel, lista, titulo, porque, ir, ej) => {
+    if (lista.length) H.push({ id, area, nivel, n: lista.length, titulo: titulo(lista.length), porque, ir, ejemplos: lista.slice(0, 5).map(ej) });
+  };
+  const prenda = it => `${it.descripcion}${it.talla ? " talla " + it.talla : ""}`;
+  // --- Ventas y cierres ---
+  const items = ventas.flatMap(v => v.items.map(it => ({ ...it, fecha: v.fecha, hora: v.hora })));
+  add("venta_cero", "ventas", "media", items.filter(it => it.precio === 0),
+    n => `${n} ${pl(n, "prenda vendida", "prendas vendidas")} a $0`,
+    "Si fue un regalo está bien. Si no, a esa venta le falta la plata y el total del día sale más bajo.",
+    { ir: "resumen" }, it => `${fechaCorta(it.fecha)} ${it.hora} · ${prenda(it)}`);
+  const costoDe = it => { const r = inv[claveInv(it.producto, it.descripcion, it.talla)]; return r && r.costo ? r.costo : null; };
+  add("venta_bajo_costo", "ventas", "alta", items.filter(it => it.precio > 0 && costoDe(it) && it.precio < costoDe(it)),
+    n => `${n} ${pl(n, "prenda vendida", "prendas vendidas")} por menos de lo que costó`,
+    "Cada una hizo perder plata, o el costo anotado en el inventario está mal. Revisa cuál de las dos es.",
+    { ir: "inventario", filtro: "todo" }, it => `${fechaCorta(it.fecha)} · ${prenda(it)} a ${clp(it.precio)} (costó ${clp(costoDe(it))})`);
+  const firma = v => v.fecha + "|" + v.items.map(it => `${it.descripcion}|${it.talla}|${it.cantidad}|${it.precio}`).sort().join(";") + "|" + v.descuento + "|" + v.medio;
+  const minutos = h => +h.slice(0, 2) * 60 + +h.slice(3, 5);
+  const vistas = {}, dobles = [];
+  for (const v of ventas) { const k = firma(v), p = vistas[k]; if (p && p.id !== v.id && minutos(v.hora) - minutos(p.hora) <= 2) dobles.push(v); vistas[k] = v; }
+  add("venta_doble", "ventas", "media", dobles,
+    n => `${n} ${pl(n, "venta que parece repetida", "ventas que parecen repetidas")}`,
+    "Misma prenda, mismo total y menos de 2 minutos de diferencia. Si se anotó dos veces, la dueña puede borrar una (queda en la papelera).",
+    { ir: "inicio" }, v => `${fechaCorta(v.fecha)} ${v.hora} · ${v.items.map(prenda).join(", ").slice(0, 60)} · ${clp(totalVenta(v))}`);
+  const anotadoDia = {};
+  for (const v of ventas) anotadoDia[v.fecha] = (anotadoDia[v.fecha] || 0) + totalVenta(v);
+  const cierreMenor = Object.entries(cierres).filter(([f, c]) => anotadoDia[f] && c.total < anotadoDia[f]).map(([f, c]) => ({ f, c: c.total, a: anotadoDia[f] }));
+  add("cierre_menor", "ventas", "media", cierreMenor,
+    n => `${n} ${pl(n, "cierre menor", "cierres menores")} que lo anotado prenda por prenda`,
+    "El cierre debería ser igual o mayor que la suma de las ventas anotadas. Falta plata en caja o el cierre se escribió mal.",
+    { cierre: true }, x => `${fechaCorta(x.f)} · cierre ${clp(x.c)}, anotado ${clp(x.a)}`);
+  // --- Inventario y precios ---
+  const filas = Object.entries(inv).map(([clave, x]) => ({ clave, ...x, precio: x.producto && precios[x.producto] ? precios[x.producto].precio : null }));
+  const fila = f => `${f.descripcion}${f.talla ? " talla " + f.talla : ""}`;
+  add("stock_negativo", "inventario", "alta", filas.filter(f => f.stock < 0),
+    n => `${n} ${pl(n, "prenda", "prendas")} con stock negativo`,
+    "Se vendió más de lo que había anotado. Hay que contar esa prenda y anotar el conteo real.",
+    { ir: "inventario", filtro: "reponer" }, f => `${fila(f)}: ${f.stock}`);
+  add("precio_bajo_costo", "inventario", "alta", filas.filter(f => f.precio && f.costo && f.precio < f.costo),
+    n => `${n} ${pl(n, "prenda tiene", "prendas tienen")} precio menor que su costo`,
+    "Venderla a ese precio hace perder plata en cada venta.",
+    { ir: "precios" }, f => `${fila(f)}: precio ${clp(f.precio)}, costo ${clp(f.costo)}`);
+  add("sin_costo", "inventario", "media", filas.filter(f => !f.costo),
+    n => `${n} ${pl(n, "prenda", "prendas")} del inventario sin costo`,
+    "Sin lo que costó no se sabe el margen, ni cuánta plata hay invertida en la tienda.",
+    { ir: "inventario", filtro: "sincosto" }, fila);
+  add("margen_bajo", "inventario", "media", filas.filter(f => f.precio && f.costo && f.precio >= f.costo && (f.precio - f.costo) / f.precio < 0.25),
+    n => `${n} ${pl(n, "prenda deja", "prendas dejan")} menos de 25% de margen`,
+    "Con poco margen, un descuento o un gasto extra se come la ganancia. Puede ser a propósito; revísalo.",
+    { ir: "precios" }, f => `${fila(f)}: ${Math.round(100 * (f.precio - f.costo) / f.precio)}%`);
+  add("sin_minimo", "inventario", "baja", filas.filter(f => !f.minimo && f.stock > 0),
+    n => `${n} ${pl(n, "prenda", "prendas")} sin stock mínimo`,
+    "Sin mínimo, la app no puede avisar cuándo reponer.",
+    { ir: "inventario", filtro: "todo" }, fila);
+  // --- Fiados ---
+  const cuentas = Object.values(fiados).map(c => resumenCuenta(c, hoy));
+  const nombreF = c => `${tapar(c.nombre) || "Sin nombre"}`;
+  add("fiado_negativo", "fiados", "alta", cuentas.filter(c => c.saldo < 0),
+    n => `${n} ${pl(n, "cuenta", "cuentas")} de fiado con saldo negativo`,
+    "Se anotó más abono que deuda: falta un cargo o hay un abono repetido.",
+    { ir: "fiados", filtro: "todas" }, c => `${nombreF(c)}: ${clp(c.saldo)}`);
+  add("fiado_un_anio", "fiados", "alta", cuentas.filter(c => c.saldo > 0 && c.dias > 365),
+    n => `${n} ${pl(n, "fiado tiene", "fiados tienen")} más de 1 año`,
+    "En ventas al detalle el cobro puede prescribir al año (art. 2522 del Código Civil). Conviene revisarlo con un abogado.",
+    { ir: "fiados", filtro: "antiguas" }, c => `${nombreF(c)}: ${clp(c.saldo)}, desde hace ${c.dias} días`);
+  add("fiado_cerca_anio", "fiados", "media", cuentas.filter(c => c.saldo > 0 && c.dias >= 300 && c.dias <= 365),
+    n => `${n} ${pl(n, "fiado se acerca", "fiados se acercan")} a 1 año`,
+    "Cóbralos pronto: al año el cobro puede prescribir (art. 2522 del Código Civil).",
+    { ir: "fiados", filtro: "antiguas" }, c => `${nombreF(c)}: ${clp(c.saldo)}, ${c.dias} días`);
+  add("fiado_sin_nombre", "fiados", "media", cuentas.filter(c => !String(c.nombre || "").trim() || /^sin nombre$/i.test(c.nombre)),
+    n => `${n} ${pl(n, "fiado", "fiados")} sin nombre`,
+    "Sin nombre no se sabe a quién cobrarle. Ponle el nombre o apodo de la clienta.",
+    { ir: "fiados", filtro: "todas" }, c => `Deuda de ${clp(c.saldo)}`);
+  const repetidos = lista => { const g = {}; for (const x of lista) { const k = normNombre(x.nombre); if (k) (g[k] = g[k] || []).push(x); } return Object.values(g).filter(l => l.length > 1).map(l => l[0]); };
+  add("fiado_repetido", "fiados", "media", repetidos(cuentas),
+    n => `${n} ${pl(n, "nombre aparece", "nombres aparecen")} en más de una cuenta de fiado`,
+    "Si es la misma clienta, la deuda queda partida en dos y se ve menos de lo que debe.",
+    { ir: "fiados", filtro: "todas" }, nombreF);
+  // --- Clientas ---
+  const lc = Object.values(clientas);
+  const enc = lc.flatMap(c => (c.encargos || []).map(e => ({ ...e, quien: c.nombre })));
+  add("encargo_sin_avisar", "clientas", "media", enc.filter(e => e.estado === "llego" && e.fecha_llego && diasEntre(e.fecha_llego, hoy) > 7),
+    n => `${n} ${pl(n, "encargo llegó", "encargos llegaron")} hace más de 7 días sin avisar`,
+    "La clienta no sabe que su prenda está. Avísale o márcalo como avisada.",
+    { ir: "clientas", filtro: "llego" }, e => `${tapar(e.quien)}: ${e.prenda}${e.talla ? " talla " + e.talla : ""}`);
+  add("encargo_viejo", "clientas", "baja", enc.filter(e => e.estado === "pedido" && e.fecha && diasEntre(e.fecha, hoy) > 30),
+    n => `${n} ${pl(n, "encargo pedido", "encargos pedidos")} hace más de 30 días`,
+    "¿Se consiguió? Si no, márcalo como «no se consiguió» para que la lista sea real.",
+    { ir: "clientas", filtro: "encargos" }, e => `${tapar(e.quien)}: ${e.prenda}`);
+  add("clienta_repetida", "clientas", "baja", repetidos(lc),
+    n => `${n} ${pl(n, "nombre aparece", "nombres aparecen")} en más de una ficha de clienta`,
+    "El historial de compras queda partido.", { ir: "clientas", filtro: "todas" }, c => tapar(c.nombre));
+  // --- Privacidad: la app no guarda teléfonos, RUT ni correos de clientas ---
+  const conContacto = [
+    ...cuentas.filter(c => pareceContacto(c.nombre) || pareceContacto(c.nota)).map(c => ({ donde: "Fiados", t: c.nombre, ir: "fiados" })),
+    ...lc.filter(c => pareceContacto(c.nombre) || pareceContacto(c.nota) || (c.encargos || []).some(e => pareceContacto(e.nota))).map(c => ({ donde: "Clientas", t: c.nombre, ir: "clientas" })),
+    ...ventas.filter(v => pareceContacto(v.nota)).map(v => ({ donde: `Venta del ${fechaCorta(v.fecha)}`, t: "", ir: "inicio" }))
+  ];
+  add("dato_contacto", "privacidad", "alta", conContacto,
+    n => `${n} ${pl(n, "lugar parece tener", "lugares parecen tener")} un teléfono, RUT o correo`,
+    "La app no guarda datos de contacto de clientas (protección de datos, Ley 21.719). Bórralo de ese nombre o nota y deja solo el nombre o apodo.",
+    { ir: conContacto[0] ? conContacto[0].ir : "fiados", filtro: "todas" }, x => `${x.donde}${x.t ? ": " + tapar(x.t) : ""}`);
+  // --- Números de la tienda (solo la dueña) ---
+  const crudo = { inv_filas: filas.length, inv_con_costo: filas.filter(f => f.costo).length };
+  if (duena) {
+    const conPrecioYCosto = filas.filter(f => f.precio && f.costo).length;
+    crudo.margen_conocido = !!(ajustes.margen_promedio || conPrecioYCosto);
+    if (!crudo.margen_conocido) H.push({ id: "sin_margen", area: "numeros", nivel: "alta", n: 1, titulo: "Falta el margen de la tienda",
+      porque: "Sin margen, «¿Cuánto gano?», el punto de equilibrio y los precios sugeridos quedan en blanco. Basta un margen promedio o el costo y el precio de las prendas que más se venden.",
+      ir: { ir: "orden", filtro: "resultado" }, ejemplos: [] });
+    const mes = hoy.slice(0, 7), mesAnt = sumarDias(`${mes}-01`, -1).slice(0, 7);
+    const gMes = gastos.filter(g => g.fecha.startsWith(mes)), fijosAnt = gastos.filter(g => g.fijo && g.fecha.startsWith(mesAnt));
+    crudo.gastos_mes = gMes.length > 0;
+    if (!gMes.length && +hoy.slice(8, 10) >= 5) H.push({ id: "sin_gastos_mes", area: "numeros", nivel: gastos.length ? "media" : "alta", n: 1,
+      titulo: gastos.length ? "No hay gastos anotados este mes" : "Todavía no hay gastos anotados",
+      porque: fijosAnt.length ? `El mes pasado hubo ${fijosAnt.length} ${pl(fijosAnt.length, "gasto fijo", "gastos fijos")}: se pueden copiar con un toque en Gastos del mes.` : "Sin gastos (arriendo, luz, bolsas…) la ganancia del mes sale más alta de lo que es.",
+      ir: { ir: "orden", filtro: "gastos" }, ejemplos: [] });
+    const porPagar = compras.filter(c => !c.pagada);
+    add("compra_vencida", "numeros", "alta", porPagar.filter(c => c.vence && c.vence < hoy),
+      n => `${n} ${pl(n, "compra vencida", "compras vencidas")} sin pagar`,
+      "Pagar tarde puede costar intereses o el crédito con el proveedor. Si ya se pagó, márcala como pagada.",
+      { ir: "orden", filtro: "compras" }, c => `${fechaCorta(c.vence)} · ${clp(c.monto)}${c.detalle ? " · " + c.detalle.slice(0, 40) : ""}`);
+    add("compra_sin_fecha", "numeros", "media", porPagar.filter(c => !c.vence),
+      n => `${n} ${pl(n, "compra", "compras")} por pagar sin fecha de pago`,
+      "Sin fecha, la app no puede avisar antes de que venza.",
+      { ir: "orden", filtro: "compras" }, c => `${fechaCorta(c.fecha)} · ${clp(c.monto)}`);
+    add("proveedor_sin_entrega", "numeros", "baja", proveedores.filter(p => p.dias_entrega == null),
+      n => `${n} ${pl(n, "proveedor", "proveedores")} sin días de entrega`,
+      "Con los días que tarda en llegar el pedido se puede saber cuándo pedir antes de quedarse sin stock.",
+      { ir: "orden", filtro: "proveedores" }, p => p.nombre);
+  }
+  // Datos crudos para lo que el celular revisa con el catálogo y el calendario (días de atención, tallas).
+  crudo.dias = {};
+  for (let f = sumarDias(hoy, -29); f <= hoy; f = sumarDias(f, 1)) crudo.dias[f] = { ventas: 0, cierre: !!cierres[f] };
+  for (const v of ventas) if (crudo.dias[v.fecha]) crudo.dias[v.fecha].ventas++;
+  // Por prenda del catálogo: cuántas veces se vendió y cuántas sin talla (el celular sabe cuáles tienen tallas).
+  crudo.tallas = {};
+  for (const it of items) if (it.producto) { const t = crudo.tallas[it.producto] || (crudo.tallas[it.producto] = [0, 0]); t[0] += it.cantidad; if (!it.talla) t[1] += it.cantidad; }
+  crudo.sin_talla = items.filter(it => it.producto && !it.talla).slice(-200).map(it => ({ producto: it.producto, descripcion: it.descripcion, fecha: it.fecha, hora: it.hora }));
+  return { hoy, revisado: ahoraChile().hora, hallazgos: H, crudo };
+}
+
 async function ventasEntre(store, amb, desde, hasta) {
   const lista = [];
   for (let f = desde; f <= hasta; f = sumarDias(f, 1)) {
@@ -599,6 +753,15 @@ export default async (req, context) => {
         equilibrio: margen && margen.pct > 0 ? Math.round(fijos / (margen.pct / 100)) : null,
         compras_mes: total(compras.filter(c => c.fecha.startsWith(mes))), por_pagar: total(porPagar), por_pagar_n: porPagar.length, vencidas: total(vencidas), vencidas_n: vencidas.length,
         dias_credito_prom: (() => { const l = compras.filter(c => c.vence && c.fecha.startsWith(mes)); return l.length ? Math.round(l.reduce((s, c) => s + (Date.parse(c.vence) - Date.parse(c.fecha)) / 864e5, 0) / l.length) : null; })() });
+    }
+    if (accion === "salud") {
+      // Salud de los datos (3.12): qué falta o está raro. La ayudante no ve los números de la tienda (ERP).
+      const desde30 = sumarDias(hoy, -29);
+      const duena = rol !== "ayudante";
+      return json(revisarSalud({ hoy, duena, ventas: await ventasEntre(store, amb, desde30, hoy), cierres: await cierresEntre(store, amb, desde30, hoy),
+        inv: await leerInv(store, amb), precios: await leerDoc(store, `precios/${amb}`), fiados: await leerFiados(store, amb), clientas: await leerDoc(store, `clientas/${amb}`),
+        ajustes: duena ? await leerDoc(store, `ajustes/${amb}`) : {}, gastos: duena ? Object.values(await leerDoc(store, `gastos/${amb}`)) : [],
+        compras: duena ? Object.values(await leerDoc(store, `compras/${amb}`)) : [], proveedores: duena ? Object.values(await leerDoc(store, `proveedores/${amb}`)) : [] }));
     }
     if (accion === "inventario") {
       const inv = await leerInv(store, amb);

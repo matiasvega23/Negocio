@@ -4,7 +4,7 @@
    De las clientas solo guarda el nombre o apodo de quien compra fiado: nunca teléfonos, RUT ni direcciones. */
 (() => {
   "use strict";
-  const VERSION = "Versión 3.11 · diciembre 2026";
+  const VERSION = "Versión 3.12 · diciembre 2026";
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -125,6 +125,7 @@
   let notas = leerLocal("angie-caja-notas", []);
   let fiados = leerLocal("angie-caja-fiados", []);
   let clientas = leerLocal("angie-caja-clientas", []); // Clientas (CRM, versión 3.8)
+  let salud = leerLocal("angie-caja-salud", null); // Salud de los datos (versión 3.12), guardada hasta 30 minutos
   function estadoConexion() {
     const sin = !navigator.onLine;
     const n = cola.length + colaNotas.length;
@@ -176,6 +177,7 @@
     if (vista === "clientas") { if (opciones.filtro) elegirChip("#filtro-clientas", opciones.filtro); cargarClientas(); }
     if (vista === "orden") { if (opciones.filtro) elegirChip("#filtro-orden", opciones.filtro); cargarOrden(); }
     if (vista === "innovacion") cargarInnovacion();
+    if (vista === "mas") pintarMenuSalud();
     if (vista !== "innovacion" && "speechSynthesis" in window) try { speechSynthesis.cancel(); } catch (e) {}
     if (vista === "vender" && !lineas.length) setTimeout(() => $("#buscar").focus(), 150);
   }
@@ -320,6 +322,7 @@
       $("#lista-hoy").innerHTML = `<p class="ayuda">No se pudo cargar (¿sin internet?). Las ventas nuevas igual se guardan en el celular.</p>`;
     }
     if (navigator.onLine && (!inv.actualizado || Date.now() - inv.actualizado > 5 * 60e3)) traerInventario().then(pintarAlertas).catch(() => {});
+    saludEnFondo();
   }
 
   let promptInstalar = null;
@@ -350,13 +353,15 @@
     const sinPrecio = productos.filter(p => !precios[p.id]).length;
     if (sinPrecio && productos.length) a.push(`<button type="button" class="alerta info" data-ir="precios">${ico("precio")}<span><b>${sinPrecio} prendas del catálogo sin precio</b>Con precio, la venta se anota más rápido y se calcula el margen.</span>${fl}</button>`);
     if (!leerLocal("angie-caja-guia-vista", false)) a.unshift(`<button type="button" class="alerta info" data-accion="guia">${ico("nota")}<span><b>¿Primera vez? Guía rápida de 1 minuto</b>Cómo anotar una venta, la mercadería, los fiados y el cierre del día.</span>${fl}</button>`);
-    if (!leerLocal("angie-caja-nuevo-311", false)) a.unshift(`<button type="button" class="alerta oro" data-accion="novedades">${ico("idea")}<span><b>Lo nuevo: Inicio más simple</b>Arriba quedan Escanear y vender, Cierre del día y Fiados. Lo demás está en Más. Toca para ver dónde está cada cosa.</span>${fl}</button>`);
+    if (!leerLocal("angie-caja-nuevo-312", false)) a.unshift(`<button type="button" class="alerta oro" data-accion="novedades">${ico("idea")}<span><b>Lo nuevo: Salud de los datos e Inicio más simple</b>La app te dice qué datos faltan o están raros. Toca para ver dónde está cada cosa.</span>${fl}</button>`);
     const hayDatos = (r && r.prendas) || fiados.length || notas.length || +($("#hoy-monto").dataset.valor || 0) > 0 || Object.keys(precios).length > 0;
     const diasRespaldo = ajustes.ultimo_respaldo ? Math.round((Date.parse(hoyF) - Date.parse(ajustes.ultimo_respaldo)) / 864e5) : null;
     if (esDuena() && hayDatos && (diasRespaldo === null || diasRespaldo >= 7)) a.push(`<button type="button" class="alerta info" data-accion="respaldo">${ico("descargar")}<span><b>Descarga el respaldo de la semana</b>${diasRespaldo === null ? "Todavía no hay una copia en el computador." : `La última copia es de hace ${diasRespaldo} días.`} Toca para guardarla.</span>${fl}</button>`);
     const ahora = new Date(), horaCL = +new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiago", hour: "numeric", hourCycle: "h23" }).format(ahora);
     const feriadoHoy = (typeof FERIADOS !== "undefined" ? FERIADOS : {})[hoyF];
     if (cierreHoy === null && horaCL >= 19 && diaSemana(hoyF) !== 0 && feriadoHoy !== "cerrado") a.unshift(`<button type="button" class="alerta oro" data-accion="cierre">${ico("cierre")}<span><b>¿Con cuánto cerraste hoy?</b>Anota el total del día en un solo número. Toma 10 segundos.</span>${fl}</button>`);
+    const altasSalud = salud ? salud.hallazgos.filter(h => h.nivel === "alta").length : 0;
+    if (altasSalud) a.push(`<button type="button" class="alerta mal" data-accion="salud">${ico("contar")}<span><b>Tus datos: ${altasSalud} ${altasSalud > 1 ? "cosas importantes" : "cosa importante"} por revisar</b>Están ${salud.pct}% completos. Toca para ver qué falta o está raro.</span>${fl}</button>`);
     const ev = eventoCercano();
     if (ev) a.push(`<button type="button" class="alerta oro" data-accion="calendario">${ico("calendario")}<span><b>${ev.dias === 0 ? "Hoy" : ev.dias === 1 ? "Mañana" : `En ${ev.dias} días`}: ${esc(ev.nombre)}</b>${ev.que ? `Prepara: ${esc(ev.que)}.` : "Revisa qué conviene tener."} Toca para ver el calendario.</span>${fl}</button>`);
     if (promptInstalar && !instalada()) a.unshift(`<button type="button" class="alerta info" data-accion="instalar">${ico("instalar")}<span><b>Instala la app en este celular</b>Queda con el ícono AS, como cualquier app.</span>${fl}</button>`);
@@ -374,12 +379,136 @@
     if (b.dataset.accion === "calendario") hojaCalendario();
     if (b.dataset.accion === "cierre") hojaCierreDia();
     if (b.dataset.accion === "novedades") hojaNovedades();
+    if (b.dataset.accion === "salud") hojaSalud();
   });
-  // Lo nuevo de las versiones 3.9 a 3.11, explicado con calma (se muestra hasta que la dueña lo lee).
+  // ================= SALUD DE LOS DATOS (versión 3.12) =================
+  // Una revisión de qué datos faltan o están raros. Solo mira: no cambia ni borra nada. Cada hallazgo dice cuántos son,
+  // por qué importa, ejemplos y un botón para ir a corregirlo. El servidor revisa ventas, cierres, inventario, fiados,
+  // clientas y los números de la tienda; el celular agrega lo que depende del catálogo y del calendario.
+  async function traerSalud(forzar) {
+    if (!forzar && salud && salud.rol === ajustes.rol && Date.now() - salud.t < 30 * 60e3) return salud;
+    const d = await api("GET", { accion: "salud" });
+    salud = { t: Date.now(), rol: ajustes.rol, ...completarSalud(d) };
+    guardarLocal("angie-caja-salud", salud);
+    return salud;
+  }
+  function completarSalud(d) {
+    const H = d.hallazgos.slice(), c = d.crudo, hoyF = d.hoy;
+    const pl = (n, uno, varios) => n === 1 ? uno : varios;
+    // Días de atención (no domingos ni feriados cerrados) sin cierre ni ventas en las últimas 2 semanas.
+    const atiende = f => diaSemana(f) !== 0 && (typeof FERIADOS === "undefined" || FERIADOS[f] !== "cerrado");
+    const dias = Object.keys(c.dias).sort(), conDato = dias.filter(f => c.dias[f].ventas || c.dias[f].cierre);
+    let pCierres = null;
+    if (!conDato.length) {
+      pCierres = 0;
+      H.push({ id: "sin_registros", area: "ventas", nivel: "alta", n: 1, titulo: "Todavía no hay ventas ni cierres anotados en los últimos 30 días",
+        porque: "Sin esto ningún número de la app sirve: ni el resumen, ni la meta, ni ¿Cuánto gano?. Basta el cierre del día en un solo número; toma 10 segundos.",
+        ir: { cierre: true }, ejemplos: [] });
+    } else {
+      const ini = conDato[0] > sumarDias(hoyF, -14) ? conDato[0] : sumarDias(hoyF, -14);
+      const revisar = dias.filter(f => f >= ini && f < hoyF && atiende(f)), faltan = revisar.filter(f => !c.dias[f].ventas && !c.dias[f].cierre);
+      if (revisar.length) pCierres = (revisar.length - faltan.length) / revisar.length;
+      if (faltan.length) H.push({ id: "dias_sin_cierre", area: "ventas", nivel: faltan.length >= 3 ? "alta" : "media", n: faltan.length,
+        titulo: `${faltan.length} ${pl(faltan.length, "día de atención", "días de atención")} sin cierre ni ventas`,
+        porque: "Un día sin anotar no es un día sin ventas: el resumen y la meta quedan más bajos de lo real. El cierre se puede anotar hasta 7 días atrás.",
+        ir: { cierre: faltan.filter(f => f >= sumarDias(hoyF, -7)).pop() || true }, ejemplos: faltan.slice(-5).reverse().map(f => fechaLarga(f)) });
+    }
+    // Ventas de prendas que tienen tallas, anotadas sin talla.
+    const tieneTallas = id => porId[id] && porId[id].tallas.length;
+    let necesitan = 0, sinT = 0;
+    for (const [id, [tot, sin]] of Object.entries(c.tallas || {})) if (tieneTallas(id)) { necesitan += tot; sinT += sin; }
+    const ejT = (c.sin_talla || []).filter(x => tieneTallas(x.producto)).reverse();
+    if (sinT) H.push({ id: "venta_sin_talla", area: "ventas", nivel: "media", n: sinT, titulo: `${sinT} ${pl(sinT, "prenda vendida", "prendas vendidas")} sin talla`,
+      porque: "Sin talla, el inventario no descuenta la prenda correcta y no se sabe qué tallas se venden más.",
+      ir: { ir: "resumen" }, ejemplos: ejT.slice(0, 5).map(x => `${fechaCorta(x.fecha)} ${x.hora} · ${x.descripcion}`) });
+    // Catálogo sin precio y códigos de barras raros.
+    const sinPrecio = productos.filter(p => !precios[p.id]);
+    if (sinPrecio.length) H.push({ id: "catalogo_sin_precio", area: "inventario", nivel: "media", n: sinPrecio.length,
+      titulo: `${sinPrecio.length} de ${productos.length} prendas del catálogo sin precio`,
+      porque: "Con precio, la venta se anota más rápido y la app puede calcular el margen y avisar si algo se vende bajo su costo.",
+      ir: { ir: "precios" }, ejemplos: sinPrecio.slice(0, 5).map(p => p.n) });
+    const cods = Object.entries(codigos);
+    const huerfanos = cods.filter(([, v]) => v.producto && !porId[v.producto]);
+    if (huerfanos.length) H.push({ id: "codigo_huerfano", area: "inventario", nivel: "media", n: huerfanos.length,
+      titulo: `${huerfanos.length} ${pl(huerfanos.length, "código de barras apunta", "códigos de barras apuntan")} a una prenda que ya no está en el catálogo`,
+      porque: "Al escanearlo se agrega una prenda que no existe. Asócialo de nuevo a la prenda correcta.", ir: { accion: "codigos" }, ejemplos: huerfanos.slice(0, 5).map(([k, v]) => `${k} · ${v.descripcion}`) });
+    const codSinTalla = cods.filter(([, v]) => v.producto && tieneTallas(v.producto) && !v.talla);
+    if (codSinTalla.length) H.push({ id: "codigo_sin_talla", area: "inventario", nivel: "baja", n: codSinTalla.length,
+      titulo: `${codSinTalla.length} ${pl(codSinTalla.length, "código de barras", "códigos de barras")} sin talla`,
+      porque: "Cada talla suele tener su propio código. Con la talla, la venta escaneada queda completa.", ir: { accion: "codigos" }, ejemplos: codSinTalla.slice(0, 5).map(([k, v]) => `${k} · ${v.descripcion}`) });
+    // Este celular: ventas sin enviar y respaldo.
+    if (cola.length) H.push({ id: "cola", area: "celular", nivel: "alta", n: cola.length, titulo: `${cola.length} ${pl(cola.length, "venta guardada", "ventas guardadas")} solo en este celular`,
+      porque: "Mientras no se envían, no cuentan en el resumen ni en el inventario, y se pierden si se borra el celular.", ir: { accion: "enviar" }, ejemplos: [] });
+    const dResp = ajustes.ultimo_respaldo ? Math.round((Date.parse(hoyF) - Date.parse(ajustes.ultimo_respaldo)) / 864e5) : null;
+    if (esDuena() && conDato.length && (dResp === null || dResp >= 7)) H.push({ id: "respaldo", area: "celular", nivel: "baja", n: 1,
+      titulo: dResp === null ? "Todavía no hay respaldo en el computador" : `El último respaldo es de hace ${dResp} días`,
+      porque: "Una copia semanal en el computador protege todo lo anotado si algo falla.", ir: { accion: "respaldo" }, ejemplos: [] });
+    // Qué tan completos están los datos: promedio simple de las partes que se pueden medir (una parte sin datos para medir no cuenta).
+    const partes = [
+      { n: "Días con cierre o ventas (últimas 2 semanas)", v: pCierres },
+      { n: "Prendas del catálogo con precio", v: productos.length ? (productos.length - sinPrecio.length) / productos.length : null },
+      { n: c.inv_filas ? "Prendas del inventario con costo" : "Inventario con costo (sin empezar)", v: c.inv_filas ? c.inv_con_costo / c.inv_filas : 0 },
+      { n: "Ventas de prendas con tallas que tienen la talla", v: necesitan ? (necesitan - sinT) / necesitan : null }
+    ];
+    if (esDuena() && c.margen_conocido !== undefined) partes.push({ n: "Margen y gastos del mes", v: ((c.margen_conocido ? 1 : 0) + (c.gastos_mes ? 1 : 0)) / 2 });
+    const medibles = partes.filter(x => x.v !== null);
+    const pct = medibles.length ? Math.round(100 * medibles.reduce((s, x) => s + x.v, 0) / medibles.length) : 0;
+    const orden = { alta: 0, media: 1, baja: 2 };
+    H.sort((a, b) => orden[a.nivel] - orden[b.nivel]);
+    return { hoy: hoyF, revisado: d.revisado, hallazgos: H, partes, pct };
+  }
+  function hojaSalud() {
+    abrirHoja("Salud de los datos", `<p class="intro-suave">Revisando tus datos de los últimos 30 días…</p><div class="esqueleto"></div><div class="esqueleto"></div>`);
+    traerSalud(true).then(r => { pintarAlertas(); pintarMenuSalud(); if ($("#hoja-titulo").textContent === "Salud de los datos") pintarSalud(r); })
+      .catch(e => { if (e instanceof ErrorClave) return pedirClave(e.message); cerrarHoja(); fallo(e, "No se pudo revisar los datos"); });
+  }
+  function pintarSalud(r) {
+    const NIVELES = [["alta", "Importante"], ["media", "Conviene revisar"], ["baja", "Cuando puedas"]];
+    const tarjeta = (h, i) => `<div class="salud-item ${h.nivel}">
+        <b>${esc(h.titulo)}</b><p>${esc(h.porque)}</p>
+        ${h.ejemplos.length ? `<ul>${h.ejemplos.map(e => `<li>${esc(e)}</li>`).join("")}</ul>${h.n > h.ejemplos.length && h.ejemplos.length > 1 ? `<small>y ${h.n - h.ejemplos.length} más</small>` : ""}` : ""}
+        <button type="button" class="boton boton-suave chico" data-salud="${i}">Ir a revisarlo</button></div>`;
+    const grupos = NIVELES.map(([k, t]) => { const l = r.hallazgos.map((h, i) => [h, i]).filter(([h]) => h.nivel === k); return l.length ? `<h3 class="menu-titulo">${t} (${l.length})</h3>${l.map(([h, i]) => tarjeta(h, i)).join("")}` : ""; }).join("");
+    $("#hoja-cuerpo").innerHTML = `
+      <div class="salud-pct ${r.pct >= 80 ? "ok" : r.pct >= 50 ? "medio" : "bajo"}"><b>${r.pct}%</b><span>de tus datos están completos</span></div>
+      <div class="salud-partes">${r.partes.map(x => `<div class="salud-parte"><span>${esc(x.n)}</span><i><s style="width:${x.v === null ? 0 : Math.round(100 * x.v)}%"></s></i><b>${x.v === null ? "—" : Math.round(100 * x.v) + "%"}</b></div>`).join("")}</div>
+      <p class="ayuda">La app solo revisa: no cambia ni borra nada. Cada punto trae un botón para ir a corregirlo.</p>
+      ${grupos || `<div class="vacio"><p><b>Todo en orden</b> en lo que la app puede revisar.</p></div>`}
+      <details class="explica"><summary>Qué revisa y qué no</summary>
+        <p><b>Revisa</b> los últimos 30 días: días sin cierre, ventas a $0, bajo su costo, sin talla o repetidas; cierres menores que lo anotado; stock negativo; prendas sin costo, sin precio o con poco margen; fiados con saldo negativo, sin nombre, repetidos o cerca de 1 año; encargos sin avisar; códigos de barras raros; teléfonos, RUT o correos escritos donde no van${esDuena() ? "; y si faltan el margen, los gastos del mes o fechas de pago de compras" : ""}.</p>
+        <p><b>No puede saber</b> si lo anotado es verdad: eso solo lo sabe quien vende. Por eso el cierre de cada día y contar el inventario de vez en cuando son la mejor revisión.</p>
+        <p>El porcentaje es el promedio de las barras de arriba. Una barra con «—» todavía no tiene datos para medirse y no cuenta.</p></details>
+      <p class="ayuda">Revisado hoy a las ${esc(String(r.revisado || "").slice(0, 5))}. <button type="button" class="enlace" data-salud-otra>Revisar de nuevo</button></p>`;
+    $("#hoja-cuerpo").onclick = e => {
+      if (e.target.closest("[data-salud-otra]")) { e.stopPropagation(); hojaSalud(); return; }
+      const b = e.target.closest("[data-salud]"); if (!b) return;
+      e.stopPropagation();
+      const d = r.hallazgos[+b.dataset.salud].ir || {};
+      cerrarHoja();
+      setTimeout(() => {
+        if (d.cierre) hojaCierreDia(d.cierre === true ? undefined : d.cierre);
+        else if (d.accion === "enviar") enviarCola();
+        else if (d.accion === "respaldo") hojaRespaldo();
+        else if (d.accion === "codigos") $("#ver-codigos").click();
+        else if (d.ir) ir(d.ir, { filtro: d.filtro });
+      }, 260);
+    };
+  }
+  function pintarMenuSalud() {
+    const m = $("#menu-salud"); if (!m) return;
+    if (!salud) { m.textContent = "Qué datos faltan o están raros"; return; }
+    const altas = salud.hallazgos.filter(h => h.nivel === "alta").length;
+    m.textContent = `${salud.pct}% completos · ${salud.hallazgos.length ? `${salud.hallazgos.length} para revisar${altas ? ` (${altas} importante${altas > 1 ? "s" : ""})` : ""}` : "todo en orden"}`;
+  }
+  // Se revisa en segundo plano al abrir Inicio, como máximo cada 30 minutos (no gasta datos en cada toque).
+  function saludEnFondo() { if (navigator.onLine) traerSalud(false).then(() => { pintarAlertas(); pintarMenuSalud(); }).catch(() => {}); }
+
+  // Lo nuevo de las versiones 3.9 a 3.12, explicado con calma (se muestra hasta que la dueña lo lee).
   function hojaNovedades() {
-    guardarLocal("angie-caja-nuevo-311", true); guardarLocal("angie-caja-nuevo-310", true); guardarLocal("angie-caja-nuevo-39", true);
+    guardarLocal("angie-caja-nuevo-312", true); guardarLocal("angie-caja-nuevo-311", true); guardarLocal("angie-caja-nuevo-310", true); guardarLocal("angie-caja-nuevo-39", true);
     abrirHoja("Lo nuevo en tu app", `
       <p class="intro-suave"><b>Inicio ahora es más simple:</b> arriba quedan solo <b>Escanear y vender</b>, <b>Cierre del día</b> y <b>Fiados</b>. Notas, Clientas, Llegó mercadería, Innovación y ¿Cuánto gano? están en la pestaña <b>Más</b> (abajo a la derecha). También puedes llegar a todo tocando <b>Háblame</b> y diciendo adónde quieres ir.</p>
+      <button type="button" class="menu-fila" data-novedad-salud><span class="accion-ico a5"><svg class="ico"><use href="#i-contar"/></svg></span><span>Salud de los datos<small>En Más. Revisa qué falta o está raro (días sin cierre, prendas sin costo o sin precio, ventas sin talla, fiados viejos…) y te lleva a corregirlo. No cambia ni borra nada.</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
       <button type="button" class="menu-fila" data-novedad-escanear><span class="accion-ico a2"><svg class="ico"><use href="#i-codigo"/></svg></span><span>Escanear prenda<small>Apunta la cámara al código de la etiqueta y la prenda se agrega sola a la venta. La primera vez eliges qué prenda es; después la reconoce.</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
       <button type="button" class="menu-fila" data-ir="innovacion"><span class="accion-ico a3"><svg class="ico"><use href="#i-idea"/></svg></span><span>Innovación<small>Las 5 ideas para vender más. Cada una se puede escuchar.</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
       <button type="button" class="menu-fila" data-ir="clientas"><span class="accion-ico a1"><svg class="ico"><use href="#i-clientas"/></svg></span><span>Clientas<small>Tallas, gustos y encargos de tus clientas, sin teléfonos.</small></span><svg class="ico flecha"><use href="#i-flecha"/></svg></button>
@@ -388,6 +517,7 @@
         <ul><li>«Cerré con diez lucas» o «hoy hice 45 mil, 30 en efectivo y 15 con tarjeta».</li><li>«¿Quién me debe?»</li><li>«Llegó ropa».</li><li>«Muéstrame las ideas».</li><li>«¿Cuánto gano?»</li></ul>
         <p>Si no entiende bien, te muestra botones para que elijas. Nada se guarda sin que tú toques «Guardar».</p></div>`, c => {
       c.onclick = e => {
+        if (e.target.closest("[data-novedad-salud]")) { e.stopPropagation(); cerrarHoja(); setTimeout(hojaSalud, 260); return; }
         if (e.target.closest("[data-novedad-escanear]")) { e.stopPropagation(); cerrarHoja(); setTimeout(() => escanearVenta(false), 260); return; }
         const b = e.target.closest("[data-ir]"); if (!b) return; e.stopPropagation(); cerrarHoja(); setTimeout(() => ir(b.dataset.ir, { filtro: b.dataset.filtro }), 260);
       };
@@ -1206,6 +1336,7 @@
         <li><b>Fiado:</b> al vender elige <b>Fiado</b> y escribe el nombre de la clienta (y lo que pagó al llevársela, si pagó algo). Cuando te abone, ve a <b>Fiados</b>, toca su nombre y anota el abono.</li>
         <li><b>Notas:</b> recordatorios con fecha, ideas de compra y lo que falta. La lista de compras se puede enviar por WhatsApp.</li>
         <li><b>Cierre del día:</b> revisa el total, cuántas personas se fueron sin atender y los WhatsApp sin responder.</li>
+        <li><b>Una vez a la semana:</b> Más → <b>Salud de los datos</b> te dice qué falta o está raro y te lleva a corregirlo.</li>
         <li><b>Atrás</b> o tocar fuera no borra lo que estás anotando: la app pregunta antes de cerrar.</li>
       </ol>
       <p class="ayuda">Todo lo que anotas se ve al tiro en los otros celulares de la familia.</p>`);
@@ -1776,7 +1907,7 @@
     const t = Entender.normalizar(r.texto || "");
     let dicho = `Te llevo a ${nombreDicho}.`;
     // Las partes que se abren como hoja reemplazan la hoja abierta; para cambiar de pantalla, primero se cierra.
-    const abreHoja = ["cierre", "entrada", "calendario", "cuadre", "meta", "ayuda", "respaldo"].includes(destino);
+    const abreHoja = ["cierre", "entrada", "calendario", "cuadre", "meta", "ayuda", "respaldo", "salud"].includes(destino);
     // Primero se cierra la hoja (y su paso en el historial del botón atrás) y después se cambia de pantalla.
     if (!abreHoja && !$("#hoja").hidden) { cerrarHoja(); setTimeout(() => irA(destino, r), 260); return; }
     switch (destino) {
@@ -1811,6 +1942,7 @@
       case "codigo": escanearVenta(false); break;
       case "ayuda": hojaGuia(); break;
       case "respaldo": esDuena() ? hojaRespaldo() : aviso("El respaldo lo descarga la dueña."); break;
+      case "salud": hojaSalud(); dicho = "Reviso qué datos faltan o están raros."; break;
     }
     if (dicho) { aviso(dicho, 3500); hablar(dicho); }
   }
@@ -2130,6 +2262,7 @@
     });
   }
   $("#ver-calendario").addEventListener("click", hojaCalendario);
+  $("#ver-salud").addEventListener("click", hojaSalud);
 
   // ================= CLIENTAS (CRM, versión 3.8) =================
   // Para llevar un orden, sin obligación: nombre o apodo, tallas, gustos, quién la recomendó, etiquetas y encargos.
